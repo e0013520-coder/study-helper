@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка к СОР и СОЧ</title>
+<meta name="description" content="Тест по твоему конспекту: сфотографируй страницу, ответь на вопросы и повтори ошибки через 1, 3 и 7 дней">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/golos-text@6.0.0/index.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./">Подготовка к СОР и СОЧ</a>
+  <div id="account" hidden><span id="who"></span><button id="logout" class="quiet">Выйти</button></div>
+  <button id="login-open" class="quiet" hidden>Войти</button>
+</header>
+
+<noscript><p class="wrap">Для работы сайта нужен JavaScript.</p></noscript>
+
+<main id="guest" class="wrap" hidden>
+  <section class="hero">
+    <div>
+      <h1>Тест по твоему конспекту</h1>
+      <p class="lead">Сфотографируй страницу тетради. ИИ составит вопросы, а к каждому ответу покажет строку, откуда он взят.</p>
+      <button id="start" class="primary">Создать аккаунт</button>
+    </div>
+    <figure class="sheet" aria-label="Пример: конспект и вопрос по нему">
+      <p class="sheet-title">Строение клетки</p>
+      <p>Снаружи клетку покрывает плазматическая мембрана. Ядро хранит наследственную информацию. <mark>Митохондрии вырабатывают энергию в форме молекул АТФ.</mark> Рибосомы синтезируют белки.</p>
+      <div class="sample">
+        <p class="q">Что вырабатывают митохондрии?</p>
+        <ul><li>Глюкозу</li><li>Белки</li><li class="right">Энергию в форме АТФ</li><li>Кислород</li></ul>
+      </div>
+    </figure>
+  </section>
+  <section class="days">
+    <h2>Ошибки возвращаются, пока не запомнишь</h2>
+    <ol><li><b>1 день</b>После ошибки</li><li><b>3 дня</b>Если ответишь верно</li><li><b>7 дней</b>Последняя проверка, и вопрос выучен</li></ol>
+  </section>
+</main>
+
+<main id="app" class="wrap" hidden>
+  <section id="due" class="due" hidden><p id="due-text"></p><button id="review" class="primary">Повторить</button></section>
+
+  <section id="maker">
+    <h1>Новый тест</h1>
+    <div class="files">
+      <input id="file" type="file" accept="image/*,application/pdf" multiple>
+      <label for="file" class="button">Выбрать фото или PDF</label>
+      <span class="muted">До 5 страниц в одном PDF</span>
+    </div>
+    <label for="notes">Текст конспекта</label>
+    <textarea id="notes" rows="9" maxlength="4000" placeholder="Или вставь текст сюда, от 200 до 4000 знаков"></textarea>
+    <button id="make" class="primary">Составить тест</button>
+    <p class="muted small">Фото и текст отправляются ИИ-сервису Firecrawl. Не присылай имена, лица и другие личные данные. ИИ может ошибаться, сверяйся с конспектом.</p>
+  </section>
+  <p id="status" role="status"></p>
+
+  <section id="result" hidden>
+    <h2 id="result-title" tabindex="-1"></h2>
+    <dl id="terms"></dl>
+    <form id="quiz"></form>
+  </section>
+
+  <section id="saved" hidden><h2>Мои тесты</h2><ul id="sets"></ul></section>
+</main>
+
+<footer class="wrap muted small">
+  <p>Сайт хранит логин, конспекты, тесты и ошибки. Почту, имя и школу не спрашивает. Сами фото и PDF не сохраняет.</p>
+  <button id="delete-account" class="quiet danger" hidden>Удалить аккаунт и все данные</button>
+</footer>
+
+<dialog id="auth" aria-labelledby="auth-title">
+  <form id="auth-form">
+    <h2 id="auth-title"></h2>
+    <label for="login">Логин</label>
+    <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20">
+    <p id="login-hint" class="muted small">Английские буквы, цифры и _. Не пиши фамилию.</p>
+    <label for="password">Пароль</label>
+    <input id="password" name="password" type="password" required minlength="8" maxlength="72">
+    <div id="signup-only">
+      <p class="muted small">Не меньше 8 знаков. Запиши его: восстановить пароль нельзя.</p>
+      <label class="check"><input id="consent" type="checkbox"> Мне есть 13 лет, и родитель разрешил мне пользоваться сайтом</label>
+    </div>
+    <p id="auth-error" class="bad" role="alert"></p>
+    <button id="auth-submit" class="primary"></button>
+    <button id="auth-switch" type="button" class="quiet"></button>
+    <button id="auth-close" type="button" class="quiet">Закрыть</button>
+  </form>
+</dialog>
+</body>
+</html>

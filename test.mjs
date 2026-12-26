@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { cleanReply, goodQuestion, inNotes } from './supabase/functions/api/quiz.mjs'
+import { handle } from './supabase/functions/api/handler.mjs'
+import { dayAfter, nextReview } from './docs/schedule.mjs'
+
+const notes = 'Фотосинтез идёт\nв хлоропластах. При этом выделяется кислород.'
+const q = { question: 'Где идёт фотосинтез?', answer: 'В хлоропластах', wrong: ['В ядре', 'В корне', 'В вакуоли'], quote: 'фотосинтез идет в хлоропластах' }
+
+test('вопрос с цитатой из конспекта проходит', () => assert.ok(goodQuestion(q, notes)))
+test('выдуманная и пустая цитата не проходят', () => {
+  assert.ok(!goodQuestion({ ...q, quote: 'фотосинтез идёт в митохондриях' }, notes))
+  assert.ok(!goodQuestion({ ...q, quote: '' }, notes))
+})
+test('цитата: два слова мало, три достаточно', () => {
+  assert.ok(!inNotes('выделяется кислород', notes))
+  assert.ok(inNotes('этом выделяется кислород', notes))
+})
+test('пустые и повторяющиеся ответы не проходят', () => {
+  assert.ok(!goodQuestion({ ...q, answer: ' ' }, notes))
+  assert.ok(!goodQuestion({ ...q, wrong: ['', 'В корне', 'В ядре'] }, notes))
+  assert.ok(!goodQuestion({ ...q, wrong: ['в хлоропластах', 'В корне', 'В ядре'] }, notes))
+})
+test('ответ ИИ: повторы и мусор убираются', () => {
+  assert.equal(cleanReply({ questions: [q, { ...q, answer: 'В листьях' }, null, {}], terms: [null, {}] }, notes).questions.length, 1)
+  assert.deepEqual(cleanReply(undefined, notes), { terms: [], questions: [] })
+})
+
+test('повторение через 1, 3 и 7 дней', () => {
+  const now = new Date(2026, 11, 30, 0, 30)
+  assert.equal(dayAfter(now, 0), '2026-12-30')
+  assert.deepEqual(nextReview(0, false, now), { step: 0, due: '2026-12-31' })
+  assert.deepEqual(nextReview(0, true, now), { step: 1, due: '2027-01-02' })
+  assert.deepEqual(nextReview(1, true, now), { step: 2, due: '2027-01-06' })
+  assert.equal(nextReview(2, true, now), null)
+  assert.deepEqual(nextReview(2, false, now), { step: 0, due: '2026-12-31' })
+})
+
+test('сервер', async t => {
+  const realFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = realFetch })
+  const env = { SUPABASE_URL: 'https://db', SUPABASE_SECRET_KEYS: '{"default":"secret"}', FIRECRAWL_API_KEY: 'test' }
+  const long = notes + ' Вода и свет <нужны> растению.'.repeat(8)
+  let full = '', firecrawl, sent, created
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith('/auth/v1/user')) return options.headers.Authorization === 'Bearer good' ? Response.json({ id: 'u1' }) : new Response('', { status: 401 })
+    if (url.endsWith('/rpc/bump')) return Response.json(!JSON.parse(options.body).k.endsWith(full || '-'))
+    if (url.endsWith('/admin/users')) { created = JSON.parse(options.body); return Response.json({}) }
+    sent = options.body
+    return firecrawl()
+  }
+  const call = (path, body, { token = 'good', type = 'application/json', method = 'POST' } = {}) =>
+    handle(new Request('https://x/functions/v1/api/' + path, { method, body, headers: { 'content-type': type, ...token && { authorization: 'Bearer ' + token } } }), env)
+  const status = async (...args) => (await call(...args)).status
+  const quiz = JSON.stringify({ notes: long })
+
+  firecrawl = () => { throw new Error('до ИИ дойти не должно') }
+  assert.equal(await status('quiz', quiz, { token: '' }), 401)
+  assert.equal(await status('quiz', quiz, { token: 'bad' }), 401)
+  assert.equal(await status('file', 'x', { token: 'bad', type: 'image/jpeg' }), 401)
+  assert.equal(await status('account', undefined, { token: 'bad', method: 'DELETE' }), 401)
+  assert.equal(await status('constructor', '{}'), 404)
+  for (const bad of ['{', 'null', JSON.stringify({ notes: 'а'.repeat(199) }), JSON.stringify({ notes: 'а'.repeat(4001) })])
+    assert.equal(await status('quiz', bad), 400)
+  assert.equal(await status('file', 'x', { type: 'text/html' }), 415)
+  assert.equal(await status('file', new Uint8Array(10_000_001), { type: 'image/jpeg' }), 413)
+  for (full of ['u1', 'ai']) assert.equal(await status('quiz', quiz), 429)
+  full = ''
+
+  firecrawl = () => Response.json({ data: { json: { terms: [], questions: [q] } } })
+  assert.deepEqual((await (await call('quiz', quiz)).json()).questions, [q])
+  assert.match(await sent.get('file').text(), /&lt;нужны>/)
+  assert.equal(typeof sent.get('options'), 'string') // файл в этом поле Firecrawl отклоняет
+  firecrawl = () => Response.json({ data: { markdown: '# Тема\n**Клетка** живая' } })
+  assert.deepEqual(await (await call('file', 'pdf', { type: 'application/pdf' })).json(), { text: 'Тема\nКлетка живая' })
+  assert.equal(sent.get('file').name, 'notes.pdf')
+  firecrawl = () => Response.json({ data: { markdown: ' ' } })
+  assert.equal(await status('file', 'jpg', { type: 'image/jpeg' }), 422)
+  firecrawl = () => new Response('', { status: 402 })
+  assert.equal(await status('quiz', quiz), 503)
+
+  assert.equal(await status('signup', JSON.stringify({ login: 'Ученик', password: '12345678' })), 400)
+  assert.equal(await status('signup', JSON.stringify({ login: 'pupil', password: '1234567' })), 400)
+  assert.equal(await status('signup', JSON.stringify({ login: 'pupil', password: '12345678' })), 200)
+  assert.equal(created.email, 'pupil@login.example.com')
+})
