@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanReply, goodQuestion, inNotes } from './supabase/functions/api/quiz.mjs'
+import { cleanReply, cleanSpot, goodQuestion, inNotes, mistakesFor, splitLines } from './supabase/functions/api/quiz.mjs'
 import { handle } from './supabase/functions/api/handler.mjs'
 import { dayAfter, nextReview } from './docs/schedule.mjs'
 
@@ -25,6 +25,22 @@ test('ответ ИИ: повторы и мусор убираются', () => {
   assert.equal(cleanReply({ questions: [q, { ...q, answer: 'В листьях' }, null, {}], terms: [null, {}] }, notes).questions.length, 1)
   assert.deepEqual(cleanReply(undefined, notes), { terms: [], questions: [] })
   assert.equal(cleanReply({ questions: [q] }, notes, ['ГДЕ идет  фотосинтез?']).questions.length, 0)
+})
+
+test('найди ошибку: предложения и проверка ответа ИИ', () => {
+  const text = 'Клетка\nФотосинтез идёт в хлоропластах при 25.5 градусах. Ядро хранит ДНК клетки!\n\nРибосомы делают белки. Вода нужна всем клеткам.'
+  const lines = splitLines(text)
+  assert.equal(lines.join(''), text)
+  assert.equal(lines.length, 5)
+  assert.equal(mistakesFor(lines), 2) // заголовок не считается
+  assert.equal(mistakesFor(lines.slice(0, 4)), 0)
+  assert.equal(mistakesFor(Array(40).fill('Ядро хранит ДНК клетки. ')), 5)
+  const m = { n: 4, changed: 'Рибосомы делают жиры.', question: 'Что делают рибосомы?', answer: 'Белки', wrong: ['Жиры', 'Воду', 'ДНК'] }
+  assert.deepEqual(cleanSpot({ mistakes: [m, m] }, lines),
+    [{ n: 3, changed: m.changed, q: { question: m.question, quote: 'Рибосомы делают белки.', answer: 'Белки', wrong: m.wrong } }])
+  for (const bad of [{ n: 0 }, { n: 9 }, { n: 1 }, { changed: 'рибосомы  делают белки' }, { changed: 'Совсем другой текст про погоду' }, { changed: '' }, { changed: 'Рибосомы делают белки кроме воды.' }, { answer: 'Жиры' }, { wrong: [] }])
+    assert.equal(cleanSpot({ mistakes: [{ ...m, ...bad }] }, lines).length, 0, JSON.stringify(bad))
+  assert.deepEqual(cleanSpot(undefined, lines), [])
 })
 
 test('повторение через 1, 3 и 7 дней', () => {
@@ -59,10 +75,13 @@ test('сервер', async t => {
   assert.equal(await status('quiz', quiz, { token: '' }), 401)
   assert.equal(await status('quiz', quiz, { token: 'bad' }), 401)
   assert.equal(await status('file', 'x', { token: 'bad', type: 'image/jpeg' }), 401)
+  assert.equal(await status('spot', quiz, { token: 'bad' }), 401)
   assert.equal(await status('account', undefined, { token: 'bad', method: 'DELETE' }), 401)
   assert.equal(await status('constructor', '{}'), 404)
   for (const bad of ['{', 'null', JSON.stringify({ notes: 'а'.repeat(199) }), JSON.stringify({ notes: 'а'.repeat(4001) })])
     assert.equal(await status('quiz', bad), 400)
+  assert.equal(await status('spot', JSON.stringify({ notes: 'а'.repeat(199) })), 400)
+  assert.equal(await status('spot', JSON.stringify({ notes: 'Одно длинное предложение без точки '.repeat(8) })), 400)
   for (const bad of [{ count: 0 }, { count: 21 }, { count: 1.5 }, { count: '5' }, { asked: 'x' }, { asked: [1] }, { asked: Array(100).fill('x') }])
     assert.equal(await status('quiz', JSON.stringify({ notes: long, ...bad })), 400)
   assert.equal(await status('file', 'x', { type: 'text/html' }), 415)
@@ -80,6 +99,11 @@ test('сервер', async t => {
   assert.equal((await more(20, Array.from({ length: 97 }, (_, i) => `Старый ${i}`))).length, 3) // до 100 и не больше
   assert.match(await sent.get('file').text(), /Старый 96/)
   assert.equal(typeof sent.get('options'), 'string') // файл в этом поле Firecrawl отклоняет
+  firecrawl = () => Response.json({ data: { json: { mistakes: [{ n: 4, changed: 'Вода и песок <нужны> растению.', question: 'Что нужно?', answer: 'Свет', wrong: ['Песок', 'Соль', 'Лёд'] }] } } })
+  const spot = await (await call('spot', quiz)).json()
+  assert.equal(spot.lines.join(''), long)
+  assert.equal(spot.mistakes[0].n, 3)
+  assert.match(await sent.get('file').text(), /\[4\] Вода и свет &lt;нужны>/)
   firecrawl = () => Response.json({ data: { markdown: '# Тема\n**Клетка** живая' } })
   assert.deepEqual(await (await call('file', 'pdf', { type: 'application/pdf' })).json(), { text: 'Тема\nКлетка живая' })
   assert.equal(sent.get('file').name, 'notes.pdf')

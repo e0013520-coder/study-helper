@@ -21,3 +21,33 @@ export const cleanReply = (reply, notes, asked = []) => {
       .map(({ question, quote, answer, wrong }) => ({ question, quote, answer, wrong })),
   }
 }
+
+/* Spot the mistake */
+// Every piece keeps its trailing spaces and line breaks, so joining the pieces gives the notes back.
+export const splitLines = notes => notes.split(/(?<=[.!?…]["»”)]?\s+)(?=["«“(]?[\p{Lu}\d])|(?<=\n)(?=\S)/u)
+
+// How many mistakes to hide: about every third sentence, but no more than 5. Headings do not count.
+export const mistakesFor = lines => {
+  const full = lines.filter(line => inNotes(line, line)).length
+  return full < 4 ? 0 : Math.min(5, Math.ceil(full / 3))
+}
+
+const words = s => norm(s).match(/[\p{L}\p{N}]+/gu) ?? []
+
+// The changed sentence must be different, but still look like the original one.
+export const cleanSpot = (reply, lines) => {
+  const notes = lines.join(''), used = new Set()
+  return (Array.isArray(reply?.mistakes) ? reply.mistakes : []).flatMap(m => {
+    const line = lines[m?.n - 1]?.trim()
+    if (!line || !isText(m.changed)) return []
+    const changed = m.changed.replace(/^\[\d+\]/, '').replace(/\s+/g, ' ').trim()
+    const before = words(line), after = words(changed)
+    const kept = after.filter(w => before.includes(w)).length
+    const q = { question: m.question, quote: line, answer: m.answer, wrong: m.wrong }
+    if (after.join(' ') === before.join(' ') || kept < Math.max(before.length, after.length) / 2) return []
+    if (after.length > before.length && before.every(w => after.includes(w))) return [] // only added words, no fact was replaced
+    if (norm(notes).includes(norm(changed)) || !goodQuestion(q, notes) || used.has(m.n) || used.has(norm(q.question))) return []
+    used.add(m.n).add(norm(q.question))
+    return [{ n: m.n - 1, changed, q }]
+  })
+}

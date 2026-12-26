@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f4f6f9">
 <meta name="color-scheme" content="light">
 <title>Study Helper</title>
-<meta name="description" content="A quiz from your own notes: take a photo of the page, answer the questions and review mistakes after 1, 3 and 7 days">
+<meta name="description" content="AI hides mistakes in your own notes and you catch them. Take a photo of the page, find the wrong facts and review what you missed after 1, 3 and 7 days">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/golos-text@6.0.0/index.css">
 <link rel="stylesheet" href="style.css">
 <!-- A logged-in student must not see the start page flash by -->
@@ -27,21 +27,14 @@
 <main id="guest" class="wrap">
   <section class="hero">
     <div>
-      <h1>A quiz from <mark>your own notes</mark></h1>
-      <p class="lead">Take a photo of your notebook page. AI writes the questions and shows the line in your notes behind every answer.</p>
+      <h1>AI hides mistakes in your notes. <mark>Catch them</mark></h1>
+      <p class="lead">Take a photo of your notebook page. AI changes a few facts, and you find them with a red pen. Or get a quiz from the same page.</p>
       <button id="start" class="primary">Create account</button>
     </div>
-    <figure id="demo" class="sheet" aria-label="Try it: notes and a question made from them">
+    <figure id="demo" class="sheet" aria-label="Try it: notes with one wrong line">
       <p class="sheet-title">Cell structure</p>
-      <p>The plasma membrane covers the outside of the cell. The nucleus stores genetic information. <mark>Mitochondria produce energy in the form of ATP.</mark> Ribosomes make proteins.</p>
-      <div class="sample">
-        <p class="q">What do mitochondria produce?</p>
-        <button aria-pressed="false">Glucose</button>
-        <button aria-pressed="false">Proteins</button>
-        <button aria-pressed="false" data-right>Energy in the form of ATP</button>
-        <button aria-pressed="false">Oxygen</button>
-        <p id="demo-verdict" role="status">Pick an answer</p>
-      </div>
+      <p class="lines"><label class="line"><input type="checkbox"><span>The plasma membrane covers the outside of the cell.</span></label> <label class="line"><input type="checkbox"><span>The nucleus stores genetic information.</span></label> <label class="line"><input type="checkbox" data-wrong><span>Mitochondria make proteins.</span></label> <label class="line"><input type="checkbox"><span>Plant cells have a wall made of cellulose.</span></label></p>
+      <p id="demo-verdict" role="status">One line is wrong. Tap it</p>
     </figure>
   </section>
   <section class="days">
@@ -57,7 +50,7 @@
   <section id="due" class="due" hidden><p id="due-text"></p><button id="review" class="primary">Review</button></section>
 
   <section id="maker">
-    <h1>New quiz</h1>
+    <h1>New notes</h1>
     <div class="composer">
       <div class="drop">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 12 16z"/></svg>
@@ -68,22 +61,26 @@
       <div class="row"><label for="notes">Your notes</label><span id="count" class="muted small"></span></div>
       <textarea id="notes" rows="10" maxlength="4000" aria-describedby="count" placeholder="Or paste text here, 200 to 4000 characters"></textarea>
     </div>
+    <div class="game">
+      <div><h2>Spot the mistake</h2><p class="muted">AI changes up to 5 facts in your notes. Find them all.</p></div>
+      <button id="spot" class="primary">Hide mistakes</button>
+    </div>
     <div class="make">
       <fieldset class="pick">
-        <legend>Number of questions</legend>
+        <legend>Or make a quiz: number of questions</legend>
         <label><input type="radio" name="count" value="5"><span>5</span></label>
         <label><input type="radio" name="count" value="10" checked><span>10</span></label>
         <label><input type="radio" name="count" value="15"><span>15</span></label>
         <label><input type="radio" name="count" value="20"><span>20</span></label>
       </fieldset>
-      <button id="make" class="primary">Make a quiz</button>
+      <button id="make">Make a quiz</button>
     </div>
     <p class="muted small">Photos and text are sent to Firecrawl, an AI service. Leave out names, faces and other personal data. AI can be wrong, so check against your notes.</p>
   </section>
   <p id="status" role="status"></p>
 
   <section id="result" hidden>
-    <button id="back" class="quiet">Back to my quizzes</button>
+    <button id="back" class="quiet">Back to my notes</button>
     <h2 id="result-title" tabindex="-1"></h2>
     <dl id="terms"></dl>
     <form id="quiz"></form>
@@ -99,11 +96,12 @@
       </fieldset>
         <button id="add">Add questions</button>
       </div>
+      <button id="spot-again">Spot the mistake in these notes</button>
       <p id="more-status" role="status"></p>
     </section>
   </section>
 
-  <section id="saved" hidden><h2>My quizzes</h2><ul id="sets"></ul></section>
+  <section id="saved" hidden><h2>My notes</h2><ul id="sets"></ul></section>
 </main>
 
 <footer class="wrap muted small">

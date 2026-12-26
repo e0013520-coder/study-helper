@@ -28,7 +28,7 @@ async function api(path, body, type = 'application/json', method = 'POST') {
 }
 
 async function busy(work, target = $('status')) {
-  const controls = [$('file'), $('make'), $('review'), $('add')]
+  const controls = [$('file'), $('spot'), $('make'), $('review'), $('add'), $('spot-again')]
   line = target
   controls.forEach(c => { c.disabled = true })
   target.classList.add('working')
@@ -170,9 +170,22 @@ function showMore() {
   $('more-form').hidden = n >= MAX_QUESTIONS
 }
 
+function openResult(title) {
+  $('result-title').textContent = title
+  $('more-status').textContent = ''
+  showMore()
+  $('app').classList.add('quizzing')
+  $('result').hidden = false
+  say('')
+  toTitle()
+}
+function toTitle() {
+  $('result-title').focus({ preventScroll: true })
+  $('status').scrollIntoView()
+}
+
 function show(title, terms, questions, steps = {}, set = null) {
   openSet = set
-  $('result-title').textContent = title
   $('terms').replaceChildren(...terms.flatMap(t => [el('dt', t.term), el('dd', t.meaning)]))
   const bar = el('div', '', 'bar')
   bar.append(el('span', '', 'muted'), el('button', 'Check answers', 'primary'))
@@ -182,17 +195,11 @@ function show(title, terms, questions, steps = {}, set = null) {
   // Questions added while the quiz is open join it, so take them from the set at that moment
   $('quiz').onsubmit = e => { e.preventDefault(); check(asking, steps) }
   asking = questions
-  $('more-status').textContent = ''
-  showMore()
-  $('app').classList.add('quizzing')
-  $('result').hidden = false
-  say('')
-  $('result-title').focus({ preventScroll: true })
-  $('status').scrollIntoView()
+  openResult(title)
 }
 
 function check(questions, steps) {
-  const form = $('quiz'), answers = new FormData(form), now = new Date()
+  const form = $('quiz'), answers = new FormData(form)
   // Skipped questions are not mistakes: they are left out of the score and stay in the quiz.
   const boxes = [...form.querySelectorAll('fieldset')]
   boxes.forEach((box, i) => { box.hidden = !answers.has(String(i)) })
@@ -208,13 +215,15 @@ function check(questions, steps) {
     proof.append(el('mark', q.quote))
     box.append(el('p', correct ? 'Correct' : `Wrong. Correct answer: ${q.answer}`, `verdict ${correct ? 'ok' : 'bad'}`), proof)
   })
-  const done = Object.assign(el('button', 'Done', 'primary'), { type: 'button', onclick: closeQuiz })
-  form.lastChild.replaceWith(done)
-  const score = `Score: ${results.filter(r => r.correct).length} of ${results.length}`
-  $('result-title').textContent = score
-  $('result-title').focus({ preventScroll: true })
-  $('status').scrollIntoView()
+  finish(`Score: ${results.filter(r => r.correct).length} of ${results.length}`, results, steps)
+}
 
+// Shows the score and saves the mistakes for review. A result is { q, correct }.
+function finish(score, results, steps = {}) {
+  const now = new Date()
+  $('quiz').lastChild.replaceWith(Object.assign(el('button', 'Done', 'primary'), { type: 'button', onclick: closeQuiz }))
+  $('result-title').textContent = score
+  toTitle()
   busy(async () => {
     // A correct answer only advances questions under review, otherwise retaking a quiz would skip days.
     const moved = results.filter(({ q, correct }) => !correct || q.question in steps)
@@ -228,6 +237,54 @@ function check(questions, steps) {
     say(wrong ? `${plural(wrong, 'mistake')} will come back tomorrow` : '')
   })
 }
+
+/* Spot the mistake */
+function showSpot({ lines, mistakes }) {
+  openSet = null
+  $('terms').replaceChildren()
+  const wrong = new Map(mistakes.map(m => [m.n, m]))
+  const page = el('p', '', 'sheet lines'), bar = el('div', '', 'bar')
+  const labels = lines.map((text, i) => {
+    const label = el('label', '', 'line'), shown = text.trim()
+    label.append(Object.assign(document.createElement('input'), { type: 'checkbox' }), el('span', wrong.get(i)?.changed ?? shown))
+    page.append(label, text.slice(text.trimEnd().length))
+    return label
+  })
+  const inputs = labels.map(label => label.firstChild)
+  bar.append(el('span', '', 'muted'), el('button', 'Check', 'primary'))
+  $('quiz').replaceChildren(el('p', `${mistakes.length === 1 ? '1 line is' : `${mistakes.length} lines are`} wrong. Tap a line to mark it.`, 'lead'), page, bar)
+  // No more marks than mistakes, otherwise marking every line would win.
+  $('quiz').onchange = () => {
+    const marked = inputs.filter(input => input.checked).length
+    bar.firstChild.textContent = `${marked} of ${mistakes.length} marked`
+    bar.lastChild.disabled = !marked
+    for (const input of inputs) input.disabled = !input.checked && marked === mistakes.length
+  }
+  $('quiz').onchange()
+  $('quiz').onsubmit = e => {
+    e.preventDefault()
+    const results = labels.flatMap((label, i) => {
+      const mistake = wrong.get(i), { checked } = inputs[i]
+      inputs[i].disabled = true
+      if (!mistake && !checked) return []
+      label.classList.add(!mistake ? 'fine' : checked ? 'found' : 'missed')
+      label.append(' ', mistake ? el('ins', mistake.q.quote) : '', el('small', !mistake ? 'This line was right' : checked ? 'Caught' : 'Missed'))
+      return mistake ? [{ q: mistake.q, correct: checked }] : []
+    })
+    $('quiz').firstChild.remove()
+    finish(`You caught ${results.filter(r => r.correct).length} of ${results.length}`, results)
+  }
+  openResult('Spot the mistake')
+}
+
+async function hideMistakes(notes) {
+  say('Hiding mistakes in your notes…')
+  const game = await api('spot', JSON.stringify({ notes }))
+  if (!game.mistakes.length) throw new Say('AI could not hide good mistakes this time. Try again.')
+  showSpot(game)
+  return game
+}
+$('spot-again').onclick = () => busy(() => hideMistakes(openSet.notes), $('more-status'))
 
 $('add').onclick = () => busy(async () => {
   const set = openSet
@@ -301,24 +358,42 @@ $('file').onchange = () => busy(async () => {
     addPage(file, pdf ? null : body)
   }
   const n = $('notes').value.trim().length
-  if (files.length) say(n > MAX ? `Your notes are too long. Delete ${plural(n - MAX, 'character')} you do not need.` : 'Check the text, fix any mistakes and press “Make a quiz”')
+  if (files.length) say(n > MAX ? `Your notes are too long. Delete ${plural(n - MAX, 'character')} you do not need.` : 'Check that the text matches your page, then choose what to do')
 })
 
-$('make').onclick = () => busy(async () => {
+function readNotes() {
   const notes = $('notes').value.trim()
   if (notes.length < MIN) throw new Say(`Your notes need at least ${MIN} characters.`)
   if (notes.length > MAX) throw new Say(`Your notes are too long. Delete ${plural(notes.length - MAX, 'character')} you do not need.`)
-  say('Making your quiz, this can take up to a minute…')
-  const count = chosen('count')
-  const { terms, questions } = await api('quiz', JSON.stringify({ notes, count }))
-  if (!questions.length) throw new Say('AI could not write reliable questions. Try again.')
-  const first = notes.split('\n')[0]
-  const title = first.length > 80 ? first.slice(0, 79).replace(/\s+\S*$/, '') + '…' : first
-  const set = { title, notes, terms, questions }
-  show(title, terms, questions, {}, set)
-  if (questions.length < count) say(`AI made ${questions.length} of ${count} questions: the rest did not match your notes`)
+  return notes
+}
+
+async function save(set) {
   set.id = must(await db.from('sets').insert(set).select('id').single()).id
   if (openSet === set) showMore()
   setNotes('')
   await refresh()
+}
+
+function titleOf(notes) {
+  const first = notes.split('\n')[0]
+  return first.length > 80 ? first.slice(0, 79).replace(/\s+\S*$/, '') + '…' : first
+}
+
+$('spot').onclick = () => busy(async () => {
+  const notes = readNotes()
+  const { mistakes } = await hideMistakes(notes)
+  await save({ title: titleOf(notes), notes, terms: [], questions: mistakes.map(m => m.q) })
+})
+
+$('make').onclick = () => busy(async () => {
+  const notes = readNotes()
+  say('Making your quiz, this can take up to a minute…')
+  const count = chosen('count')
+  const { terms, questions } = await api('quiz', JSON.stringify({ notes, count }))
+  if (!questions.length) throw new Say('AI could not write reliable questions. Try again.')
+  const set = { title: titleOf(notes), notes, terms, questions }
+  show(set.title, terms, questions, {}, set)
+  if (questions.length < count) say(`AI made ${questions.length} of ${count} questions: the rest did not match your notes`)
+  await save(set)
 })

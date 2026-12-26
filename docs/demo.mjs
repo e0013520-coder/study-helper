@@ -1,17 +1,17 @@
-// The example on the start page: pick an answer and the marker finds the line in the notes.
+// The example on the start page: one line is wrong, tap it.
 const sheet = document.getElementById('demo'), verdict = document.getElementById('demo-verdict')
-const options = [...sheet.querySelectorAll('button')]
-sheet.onclick = e => {
-  const picked = e.target.closest('button')
-  if (!picked) return
-  const right = 'right' in picked.dataset
-  for (const o of options) {
-    o.setAttribute('aria-pressed', o === picked)
-    o.classList.toggle('right', o === picked && right)
-    o.classList.toggle('wrong', o === picked && !right)
+sheet.onchange = ({ target }) => {
+  if (!('wrong' in target.dataset)) {
+    target.checked = false
+    verdict.textContent = 'This line is right. Try another one'
+    return
   }
-  sheet.classList.add('found')
-  verdict.textContent = right ? 'Correct. Here is the line in the notes' : 'Not quite. The marked line has the answer'
+  const fix = document.createElement('ins')
+  fix.textContent = 'Mitochondria produce energy.'
+  target.parentElement.classList.add('found')
+  target.parentElement.append(' ', fix)
+  for (const input of sheet.querySelectorAll('input')) input.disabled = true
+  verdict.textContent = 'You caught it. With your notes, AI hides up to 5'
 }
 
 // Hosts the card box figure; the section under the pointer is marked in the list next to it.

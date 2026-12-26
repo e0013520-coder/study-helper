@@ -1,4 +1,4 @@
-import { cleanReply } from './quiz.mjs'
+import { cleanReply, cleanSpot, mistakesFor, splitLines } from './quiz.mjs'
 
 const USER_LIMIT = 20 // AI requests per student per day
 const TOTAL_LIMIT = 150 // for the whole site, so nobody can use up all credits
@@ -14,6 +14,12 @@ const object = properties => ({ type: 'object', required: Object.keys(properties
 const prompt = (count, more) => `You are a teacher. From the student's notes, write ${more ? '' : '5 terms with simple explanations and '}${count} different quiz questions.
 Write everything in the same language as the notes. Use only facts from the notes. quote: an exact copy of the sentence from the notes that contains the answer.
 answer: a short correct answer. The question must not give the answer away. wrong: exactly three believable but clearly incorrect answers.${more ? '\nThe page ends with a list of questions the student already has. Do not repeat or rephrase them: ask about other facts and details.' : ''}`
+
+const spotSchema = object({ mistakes: list({ n: { type: 'integer' }, changed: str, question: str, answer: str, wrong: { type: 'array', items: str } }) })
+const spotPrompt = count => `You are a teacher making a "spot the mistake" game. The page shows numbered sentences from a student's notes. Choose ${count} sentences with important facts from different parts of the notes.
+n: the number of the sentence. changed: the same sentence with exactly one fact made false: another term, number, date, name or place, or cause and effect swapped. Copy all other words exactly, without the number. The new sentence must be clearly false, not a synonym or a rewording, and must look as believable as the others.
+question: a short question about the changed fact, clear without seeing the sentence. answer: the short correct answer from the original sentence. wrong: exactly three believable but incorrect answers, the first one is the false fact you used.
+Write everything in the same language as the notes.`
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -90,20 +96,36 @@ async function signup(req, env) {
   throw new Error(`signup ${res.status}: ${JSON.stringify(error)}`)
 }
 
+const checkNotes = notes => {
+  if (typeof notes !== 'string' || notes.trim().length < 200 || notes.length > 4000) throw fail(400, 'Your notes must be 200 to 4000 characters long.')
+}
+const pre = text => `<pre>${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre>`
+const askAI = async (env, body, schema, prompt) =>
+  (await parse(env, new Blob([`<!DOCTYPE html><meta charset="utf-8">${body}`], { type: 'text/html' }), 'notes.html', [{ type: 'json', schema, prompt }]))?.json
+
 async function makeQuiz(req, env) {
   const userId = await getUserId(req, env)
   const { notes, count = 10, asked = [] } = await readJson(req)
-  if (typeof notes !== 'string' || notes.trim().length < 200 || notes.length > 4000) throw fail(400, 'Your notes must be 200 to 4000 characters long.')
+  checkNotes(notes)
   if (!Number.isInteger(count) || count < 1 || count > MAX_BATCH) throw fail(400, `Choose from 1 to ${MAX_BATCH} questions.`)
   if (!Array.isArray(asked) || !asked.every(q => typeof q === 'string' && q.length <= 500)) throw fail(400, 'Bad request.')
   if (asked.length >= MAX_QUESTIONS) throw fail(400, `A quiz can have up to ${MAX_QUESTIONS} questions.`)
   await spendAI(env, userId)
   const more = asked.length > 0, wanted = Math.min(count, MAX_QUESTIONS - asked.length)
-  const pre = text => `<pre>${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre>`
-  const html = `<!DOCTYPE html><meta charset="utf-8">${pre(notes)}${more ? `<h2>Questions the student already has</h2>${pre(asked.join('\n'))}` : ''}`
-  const data = await parse(env, new Blob([html], { type: 'text/html' }), 'notes.html', [{ type: 'json', schema: object(more ? { questions } : { terms, questions }), prompt: prompt(wanted, more) }])
-  const reply = cleanReply(data?.json, notes, asked)
+  const body = `${pre(notes)}${more ? `<h2>Questions the student already has</h2>${pre(asked.join('\n'))}` : ''}`
+  const reply = cleanReply(await askAI(env, body, object(more ? { questions } : { terms, questions }), prompt(wanted, more)), notes, asked)
   return { ...reply, questions: reply.questions.slice(0, wanted) }
+}
+
+async function hideMistakes(req, env) {
+  const userId = await getUserId(req, env)
+  const { notes } = await readJson(req)
+  checkNotes(notes)
+  const lines = splitLines(notes), count = mistakesFor(lines)
+  if (!count) throw fail(400, 'This game needs at least 4 full sentences in your notes.')
+  await spendAI(env, userId)
+  const reply = await askAI(env, pre(lines.map((line, i) => `[${i + 1}] ${line.trim()}`).join('\n')), spotSchema, spotPrompt(count + 2)) // two spare ones, because the check drops some
+  return { lines, mistakes: cleanSpot(reply, lines).slice(0, count) }
 }
 
 async function readFile(req, env) {
@@ -125,7 +147,7 @@ async function deleteAccount(req, env) {
   return {}
 }
 
-const routes = { 'POST signup': signup, 'POST quiz': makeQuiz, 'POST file': readFile, 'DELETE account': deleteAccount }
+const routes = { 'POST signup': signup, 'POST quiz': makeQuiz, 'POST spot': hideMistakes, 'POST file': readFile, 'DELETE account': deleteAccount }
 
 export async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })

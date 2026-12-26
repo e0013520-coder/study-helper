@@ -1,8 +1,9 @@
 # Study Helper
 
-A site that turns a student's own notes into a quiz. Take a photo of the page, upload a PDF or paste text.
+AI hides mistakes in a student's own notes, and the student has to catch them. Take a photo of the page, upload a PDF or paste text.
 
-- AI writes the terms and questions. A question is shown only if its quote appears word for word in the notes.
+- **Spot the mistake:** AI changes up to 5 facts in the notes. The student marks the wrong lines, and the code compares them with the original page. Missed mistakes go to review.
+- **Quiz:** AI writes the terms and questions. A question is shown only if its quote appears word for word in the notes.
 - Choose 5 to 20 questions, then add more to the same quiz, up to 100.
 - After you answer, you see the line in your notes that the answer comes from.
 - Mistakes come back after 1, 3 and 7 days.
