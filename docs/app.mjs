@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm'
 import { dayAfter, nextReview } from './schedule.mjs'
+import { topics } from './topics.mjs'
 
 // This key is public: other users' data is protected by row level security.
 const URL_ = 'https://bitdmlutsneuyzqefuag.supabase.co'
@@ -206,13 +207,13 @@ function check(questions, steps) {
   const results = questions.map((q, i) => ({ q, box: boxes[i], answer: answers.get(String(i)) })).filter(r => r.answer !== null)
     .map(r => ({ ...r, correct: r.answer === r.q.answer }))
   results.forEach(({ q, box, correct }) => {
-    const proof = el('p', 'In your notes: ', 'proof')
+    const proof = el('p', q.quote ? 'In your notes: ' : q.why, 'proof') // school topics have an explanation, not a quote
     box.disabled = true
     for (const input of box.querySelectorAll('input')) {
       if (input.value === q.answer) input.parentElement.classList.add('right')
       else if (input.checked) input.parentElement.classList.add('wrong')
     }
-    proof.append(el('mark', q.quote))
+    if (q.quote) proof.append(el('mark', q.quote))
     box.append(el('p', correct ? 'Correct' : `Wrong. Correct answer: ${q.answer}`, `verdict ${correct ? 'ok' : 'bad'}`), proof)
   })
   finish(`Score: ${results.filter(r => r.correct).length} of ${results.length}`, results, steps)
@@ -310,6 +311,19 @@ $('review').onclick = () => busy(async () => {
   const rows = must(await db.from('mistakes').select('question, data, step').lte('due', dayAfter(new Date(), 0)).order('due').limit(20))
   if (rows.length) show('Review', [], rows.map(r => r.data), Object.fromEntries(rows.map(r => [r.question, r.step])))
 })
+
+/* Practice by grade */
+function listTopics() {
+  const { grade, subject } = Object.fromEntries(new FormData($('school')))
+  $('topics').replaceChildren(...topics.filter(t => t.grades.includes(grade) && t.subject === subject).map(t => {
+    const li = el('li', ''), open = el('button', t.name, 'quiet open')
+    open.onclick = () => show(t.name, [], t.questions)
+    li.append(open, el('span', t.code, 'muted small'))
+    return li
+  }))
+}
+$('school').onchange = listTopics
+listTopics()
 
 /* New quiz */
 const MIN = 200, MAX = 4000

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { cleanReply, cleanSpot, goodQuestion, inNotes, mistakesFor, splitLines } from './supabase/functions/api/quiz.mjs'
 import { handle } from './supabase/functions/api/handler.mjs'
 import { dayAfter, nextReview } from './docs/schedule.mjs'
+import { topics } from './docs/topics.mjs'
 
 const notes = 'Фотосинтез идёт\nв хлоропластах. При этом выделяется кислород.'
 const q = { question: 'Где идёт фотосинтез?', answer: 'В хлоропластах', wrong: ['В ядре', 'В корне', 'В вакуоли'], quote: 'фотосинтез идет в хлоропластах' }
@@ -41,6 +42,19 @@ test('найди ошибку: предложения и проверка отв
   for (const bad of [{ n: 0 }, { n: 9 }, { n: 1 }, { changed: 'рибосомы  делают белки' }, { changed: 'Совсем другой текст про погоду' }, { changed: '' }, { changed: 'Рибосомы делают белки кроме воды.' }, { answer: 'Жиры' }, { wrong: [] }])
     assert.equal(cleanSpot({ mistakes: [{ ...m, ...bad }] }, lines).length, 0, JSON.stringify(bad))
   assert.deepEqual(cleanSpot(undefined, lines), [])
+})
+
+test('школьные темы: у каждого вопроса 4 разных ответа и объяснение', () => {
+  const all = topics.flatMap(t => t.questions)
+  for (const t of topics) assert.equal(t.questions.length, 6, t.code)
+  for (const { question, answer, wrong, why } of all) {
+    assert.ok([question, answer, ...wrong, why].every(s => s?.trim()), question)
+    assert.equal(new Set([answer, ...wrong]).size, 4, question)
+    assert.ok(question.length <= 500)
+  }
+  assert.equal(new Set(all.map(q => q.question)).size, all.length) // в базе ошибка хранится по тексту вопроса
+  for (const grade of ['6', '7', '8', '9–12']) for (const subject of ['Math', 'Science'])
+    assert.ok(topics.some(t => t.subject === subject && t.grades.includes(grade)), grade + subject)
 })
 
 test('повторение через 1, 3 и 7 дней', () => {

@@ -119,7 +119,7 @@ dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
 .pick legend { font-size: inherit; font-weight: 500 }
 .pick label { float: left; position: relative; cursor: pointer; touch-action: manipulation }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
-.pick span { display: grid; place-items: center; min-width: 56px; min-height: 44px; background: var(--sheet); border: 1px solid var(--field); margin-left: -1px; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; transition: background-color .15s var(--ease) }
+.pick span { display: grid; place-items: center; min-width: 56px; padding-inline: 12px; min-height: 44px; background: var(--sheet); border: 1px solid var(--field); margin-left: -1px; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; transition: background-color .15s var(--ease) }
 .pick label:first-of-type span { margin-left: 0; border-radius: var(--r) 0 0 var(--r) }
 .pick label:last-of-type span { border-radius: 0 var(--r) var(--r) 0 }
 .pick :checked + span { background: var(--pen); border-color: var(--pen); color: var(--sheet); font-weight: 600 }
@@ -155,10 +155,12 @@ input[type=radio], input[type=checkbox] { width: 20px; height: 20px; margin: 0; 
 .verdict { font-weight: 600; margin: 12px 12px 4px }
 .proof { margin: 0 12px; color: var(--ink-2) }
 
-#saved { margin-top: 48px }
-#sets { margin-top: 16px }
-#sets li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-block: 4px }
-#sets .open { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; margin-left: -12px; color: var(--ink); overflow-wrap: anywhere }
+#saved, #practice { margin-top: 48px }
+#practice > .muted { margin-top: 8px }
+#school { justify-content: flex-start; gap: 16px 32px }
+.list { margin-top: 16px }
+.list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-block: 4px }
+.list .open { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; margin-left: -12px; color: var(--ink); overflow-wrap: anywhere }
 
 footer { border-top: 1px solid var(--line); padding-block: 24px max(32px, env(safe-area-inset-bottom, 0px)) }
 dialog { width: calc(100% - 32px); max-width: 440px; overscroll-behavior: contain; transition: opacity .25s var(--ease), transform .25s var(--ease); border: 0; border-radius: var(--r-lg); padding: 28px; color: inherit; background: var(--sheet) }

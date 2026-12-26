@@ -28,7 +28,7 @@
   <section class="hero">
     <div>
       <h1>AI hides mistakes in your notes. <mark>Catch them</mark></h1>
-      <p class="lead">Take a photo of your notebook page. AI changes a few facts, and you find them with a red pen. Or get a quiz from the same page.</p>
+      <p class="lead">Take a photo of your notebook page. AI changes a few facts, and you find them with a red pen. Or take a quiz, or practice US school topics for grades 6 to 12.</p>
       <button id="start" class="primary">Create account</button>
     </div>
     <figure id="demo" class="sheet" aria-label="Try it: notes with one wrong line">
@@ -101,7 +101,28 @@
     </section>
   </section>
 
-  <section id="saved" hidden><h2>My notes</h2><ul id="sets"></ul></section>
+  <section id="saved" hidden><h2>My notes</h2><ul id="sets" class="list"></ul></section>
+
+  <section id="practice">
+    <h2>Practice by grade</h2>
+    <p class="muted">Ready questions on US school topics. They do not use your daily AI limit.</p>
+    <form id="school" class="make">
+      <fieldset class="pick">
+        <legend>Grade</legend>
+        <label><input type="radio" name="grade" value="6"><span>6</span></label>
+        <label><input type="radio" name="grade" value="7"><span>7</span></label>
+        <label><input type="radio" name="grade" value="8" checked><span>8</span></label>
+        <label><input type="radio" name="grade" value="9–12"><span>9–12</span></label>
+      </fieldset>
+      <fieldset class="pick">
+        <legend>Subject</legend>
+        <label><input type="radio" name="subject" value="Math" checked><span>Math</span></label>
+        <label><input type="radio" name="subject" value="Science"><span>Science</span></label>
+      </fieldset>
+    </form>
+    <ul id="topics" class="list"></ul>
+    <p class="muted small">Topics follow the Common Core (math) and NGSS (science). The questions are our own, written with AI, and are not official.</p>
+  </section>
 </main>
 
 <footer class="wrap muted small">
