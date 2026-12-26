@@ -1,26 +1,29 @@
-# Подготовка к СОР и СОЧ
+# Study Helper
 
-Сайт делает тест по конспекту школьника. Можно сфотографировать страницу, загрузить PDF или вставить текст.
+A site that turns a student's own notes into a quiz. Take a photo of the page, upload a PDF or paste text.
 
-- ИИ составляет термины и вопросы. Вопрос показывается, только если его цитата дословно есть в конспекте.
-- После ответа видна строка конспекта, откуда он взят.
-- Ошибки возвращаются через 1, 3 и 7 дней.
+- AI writes the terms and questions. A question is shown only if its quote appears word for word in the notes.
+- After you answer, you see the line in your notes that the answer comes from.
+- Mistakes come back after 1, 3 and 7 days.
+- The quiz is in the same language as the notes.
 
-## Как устроено
+**Try it:** https://e0013520-coder.github.io/study-helper/
 
-- `docs/`: страница, обычные HTML, CSS и JavaScript без сборки (GitHub Pages).
-- `supabase/functions/api/`: сервер. Обращается к Firecrawl, проверяет ответ ИИ и считает дневные лимиты.
-- `supabase/migrations/`: база. Каждый ученик видит только свои записи.
+## How it works
 
-Ключ Firecrawl хранится в секретах Supabase под именем `FIRECRAWL_API_KEY`, в коде его нет.
+- `docs/`: the page. Plain HTML, CSS and JavaScript with no build step (GitHub Pages).
+- `supabase/functions/api/`: the server. Calls Firecrawl, checks the AI reply and counts daily limits.
+- `supabase/migrations/`: the database. Each student can only see their own records.
 
-## Запуск и тесты
+The Firecrawl key is stored in Supabase secrets as `FIRECRAWL_API_KEY`. It is not in the code.
+
+## Run and test
 
 ```
 python -m http.server 8123 --directory docs
 node --test
 ```
 
-## Использование ИИ
+## Use of AI
 
-Код и дизайн сделаны с помощью Claude Code. Порядок работы над дизайном: скилл `design-stack`, направление и правила из `unslop` (автор Damir Sokolovsky, @heydamir, CC BY 4.0), проверка линтером `hallmark`. Вопросы и распознавание текста на сайте делает Firecrawl.
+The code and design were made with Claude Code. Design workflow: the `design-stack` skill, direction and rules from `unslop` (by Damir Sokolovsky, @heydamir, CC BY 4.0), checked with the `hallmark` linter. Firecrawl writes the quizzes and reads text from photos.

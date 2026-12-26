@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm'
 import { dayAfter, nextReview } from './schedule.mjs'
 
-// Этот ключ публичный: чужие данные закрыты правилами доступа в базе.
+// This key is public: other users' data is protected by row level security.
 const URL_ = 'https://bitdmlutsneuyzqefuag.supabase.co'
 const KEY = 'sb_publishable_XMo7HmtLUaKzENGutgP-4g_tj_U5MCm'
 const db = createClient(URL_, KEY)
@@ -9,11 +9,11 @@ const db = createClient(URL_, KEY)
 const $ = id => document.getElementById(id)
 const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
 const say = text => { $('status').textContent = text }
-const plural = (n, one, few, many) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-// Ошибка с понятным ученику текстом. Все остальные показываем как сбой связи.
+// An error with a message for the student. Any other error is shown as a connection problem.
 class Say extends Error {}
-const explain = err => { if (!(err instanceof Say)) console.error(err); return err instanceof Say ? err.message : 'Нет связи с сервером. Попробуй ещё раз.' }
+const explain = err => { if (!(err instanceof Say)) console.error(err); return err instanceof Say ? err.message : 'Cannot reach the server. Try again.' }
 const must = ({ data, error }) => { if (error) throw error; return data }
 
 async function api(path, body, type = 'application/json', method = 'POST') {
@@ -21,7 +21,7 @@ async function api(path, body, type = 'application/json', method = 'POST') {
   const headers = { apikey: KEY, 'Content-Type': type, ...session && { Authorization: `Bearer ${session.access_token}` } }
   const res = await fetch(`${URL_}/functions/v1/api/${path}`, { method, headers, body })
   const data = await res.json()
-  if (!res.ok) throw new Say(data.error ?? 'Сервер не справился. Попробуй ещё раз.')
+  if (!res.ok) throw new Say(data.error ?? 'Something went wrong on the server. Try again.')
   return data
 }
 
@@ -31,13 +31,13 @@ async function busy(work) {
   try { await work() } catch (err) { say(explain(err)) } finally { controls.forEach(c => { c.disabled = false }) }
 }
 
-/* Вход */
+/* Accounts */
 let signingUp = true
 function openAuth(up) {
   signingUp = up
-  $('auth-title').textContent = up ? 'Новый аккаунт' : 'Вход'
-  $('auth-submit').textContent = up ? 'Создать аккаунт' : 'Войти'
-  $('auth-switch').textContent = up ? 'У меня есть аккаунт' : 'Создать аккаунт'
+  $('auth-title').textContent = up ? 'New account' : 'Log in'
+  $('auth-submit').textContent = up ? 'Create account' : 'Log in'
+  $('auth-switch').textContent = up ? 'I have an account' : 'Create account'
   $('signup-only').hidden = $('login-hint').hidden = !up
   $('consent').required = up
   $('password').autocomplete = up ? 'new-password' : 'current-password'
@@ -56,7 +56,7 @@ $('auth-form').onsubmit = async e => {
   try {
     if (signingUp) await api('signup', JSON.stringify({ login, password }))
     const { error } = await db.auth.signInWithPassword({ email: `${login}@login.example.com`, password })
-    if (error?.code === 'invalid_credentials') throw new Say('Неверный логин или пароль.')
+    if (error?.code === 'invalid_credentials') throw new Say('Wrong username or password.')
     if (error) throw error
     $('auth-form').reset()
     $('auth').close()
@@ -68,7 +68,7 @@ $('auth-form').onsubmit = async e => {
 }
 $('logout').onclick = () => db.auth.signOut({ scope: 'local' })
 $('delete-account').onclick = async () => {
-  if (!confirm('Удалить аккаунт, все тесты и ошибки? Вернуть их будет нельзя.')) return
+  if (!confirm('Delete your account, all quizzes and mistakes? This cannot be undone.')) return
   try {
     await api('account', undefined, undefined, 'DELETE')
     await db.auth.signOut({ scope: 'local' })
@@ -78,7 +78,7 @@ $('delete-account').onclick = async () => {
 let userId
 function showUser(session) {
   const id = session?.user.id ?? null
-  if (id === userId) return // при обновлении токена экран не сбрасываем
+  if (id === userId) return // a token refresh must not reset the screen
   userId = id
   $('guest').hidden = $('login-open').hidden = Boolean(id)
   $('app').hidden = $('account').hidden = $('delete-account').hidden = !id
@@ -89,10 +89,10 @@ function showUser(session) {
   say('')
   if (id) refresh().catch(err => say(explain(err)))
 }
-// setTimeout: внутри этого обработчика нельзя сразу обращаться к базе, supabase-js зависнет.
+// setTimeout: calling the database directly inside this handler makes supabase-js hang.
 db.auth.onAuthStateChange((_, session) => setTimeout(showUser, 0, session))
 
-/* Списки */
+/* Lists */
 async function refresh() {
   const [due, sets] = await Promise.all([
     db.from('mistakes').select('question', { count: 'exact', head: true }).lte('due', dayAfter(new Date(), 0)),
@@ -100,18 +100,18 @@ async function refresh() {
   ])
   must(due)
   $('due').hidden = !due.count
-  $('due-text').textContent = `Сегодня повторить: ${plural(due.count, 'вопрос', 'вопроса', 'вопросов')}`
+  $('due-text').textContent = `To review today: ${plural(due.count, 'question')}`
   const rows = must(sets)
   $('saved').hidden = !rows.length
   $('sets').replaceChildren(...rows.map(({ id, title }) => {
-    const li = el('li', ''), open = el('button', title, 'quiet open'), remove = el('button', 'Удалить', 'quiet')
-    remove.setAttribute('aria-label', `Удалить: ${title}`)
+    const li = el('li', ''), open = el('button', title, 'quiet open'), remove = el('button', 'Delete', 'quiet')
+    remove.setAttribute('aria-label', `Delete: ${title}`)
     open.onclick = () => busy(async () => {
       const set = must(await db.from('sets').select('title, terms, questions').eq('id', id).single())
       show(set.title, set.terms, set.questions)
     })
     remove.onclick = () => busy(async () => {
-      if (!confirm(`Удалить «${title}»?`)) return
+      if (!confirm(`Delete “${title}”?`)) return
       must(await db.from('sets').delete().eq('id', id))
       await refresh()
     })
@@ -120,7 +120,7 @@ async function refresh() {
   }))
 }
 
-/* Тест */
+/* Quiz */
 function show(title, terms, questions, steps = {}) {
   $('result-title').textContent = title
   $('terms').replaceChildren(...terms.flatMap(t => [el('dt', t.term), el('dd', t.meaning)]))
@@ -132,7 +132,7 @@ function show(title, terms, questions, steps = {}) {
       return label
     }))
     return box
-  }), el('button', 'Проверить', 'primary'))
+  }), el('button', 'Check answers', 'primary'))
   $('quiz').onsubmit = e => { e.preventDefault(); check(questions, steps) }
   $('result').hidden = false
   say('')
@@ -144,19 +144,19 @@ function check(questions, steps) {
   const form = $('quiz'), answers = new FormData(form), now = new Date()
   const results = questions.map((q, i) => ({ q, correct: answers.get(String(i)) === q.answer }))
   results.forEach(({ q, correct }, i) => {
-    const box = form.children[i], proof = el('p', 'В конспекте: ', 'proof')
+    const box = form.children[i], proof = el('p', 'In your notes: ', 'proof')
     box.disabled = true
     proof.append(el('mark', q.quote))
-    box.append(el('p', correct ? 'Верно' : `Неверно. Правильный ответ: ${q.answer}`, `verdict ${correct ? 'ok' : 'bad'}`), proof)
+    box.append(el('p', correct ? 'Correct' : `Wrong. Correct answer: ${q.answer}`, `verdict ${correct ? 'ok' : 'bad'}`), proof)
   })
   form.lastChild.remove()
-  const score = `Результат: ${results.filter(r => r.correct).length} из ${results.length}`
+  const score = `Score: ${results.filter(r => r.correct).length} of ${results.length}`
   $('result-title').textContent = score
   $('result-title').focus({ preventScroll: true })
   $('status').scrollIntoView()
 
   busy(async () => {
-    // Верный ответ двигает только вопросы на повторении, иначе пересдача теста пропускала бы дни.
+    // A correct answer only advances questions under review, otherwise retaking a quiz would skip days.
     const moved = results.filter(({ q, correct }) => !correct || q.question in steps)
       .map(({ q, correct }) => ({ q, next: nextReview(steps[q.question] ?? 0, correct, now) }))
     const keep = moved.filter(m => m.next).map(({ q, next }) => ({ question: q.question, data: q, ...next }))
@@ -165,17 +165,17 @@ function check(questions, steps) {
     for (const { q } of learned) must(await db.from('mistakes').delete().eq('question', q.question))
     await refresh()
     const wrong = results.filter(r => !r.correct).length
-    say(wrong ? `${plural(wrong, 'ошибка вернётся', 'ошибки вернутся', 'ошибок вернутся')} завтра` : '')
+    say(wrong ? `${plural(wrong, 'mistake')} will come back tomorrow` : '')
   })
 }
 
 $('review').onclick = () => busy(async () => {
   const rows = must(await db.from('mistakes').select('question, data, step').lte('due', dayAfter(new Date(), 0)).order('due').limit(20))
-  if (rows.length) show('Повторение', [], rows.map(r => r.data), Object.fromEntries(rows.map(r => [r.question, r.step])))
+  if (rows.length) show('Review', [], rows.map(r => r.data), Object.fromEntries(rows.map(r => [r.question, r.step])))
 })
 
-/* Новый тест */
-// Перерисовываем фото: оно становится меньше, и из него пропадают место съёмки и другие скрытые данные.
+/* New quiz */
+// Redrawing the photo makes it smaller and strips the location and other hidden data.
 async function toJpeg(file) {
   const image = await createImageBitmap(file)
   const scale = Math.min(1, 2500 / Math.max(image.width, image.height))
@@ -188,23 +188,23 @@ $('file').onchange = () => busy(async () => {
   const files = [...$('file').files]
   $('file').value = ''
   for (const [i, file] of files.entries()) {
-    say(`Читаю файл ${i + 1} из ${files.length}…`)
+    say(`Reading file ${i + 1} of ${files.length}…`)
     const pdf = file.type === 'application/pdf'
     let body = file
-    if (!pdf) try { body = await toJpeg(file) } catch { throw new Say(`Не получилось открыть «${file.name}». Нужно фото JPG, PNG или PDF.`) }
+    if (!pdf) try { body = await toJpeg(file) } catch { throw new Say(`Could not open “${file.name}”. Use a JPG or PNG photo, or a PDF.`) }
     const { text } = await api('file', body, pdf ? 'application/pdf' : 'image/jpeg')
     $('notes').value = [$('notes').value.trim(), text].filter(Boolean).join('\n\n')
   }
   const n = $('notes').value.length
-  if (files.length) say(n > 4000 ? `Получилось ${n} знаков, а можно 4000. Удали лишнее.` : 'Проверь текст, исправь ошибки и нажми «Составить тест»')
+  if (files.length) say(n > 4000 ? `That is ${n} characters and the limit is 4000. Delete what you do not need.` : 'Check the text, fix any mistakes and press “Make a quiz”')
 })
 
 $('make').onclick = () => busy(async () => {
   const notes = $('notes').value.trim()
-  if (notes.length < 200) throw new Say('Нужен конспект хотя бы на 200 знаков.')
-  say('Составляю тест, это может занять до минуты…')
+  if (notes.length < 200) throw new Say('Your notes need at least 200 characters.')
+  say('Making your quiz, this can take up to a minute…')
   const { terms, questions } = await api('quiz', JSON.stringify({ notes }))
-  if (!questions.length) throw new Say('ИИ не смог составить надёжные вопросы. Попробуй ещё раз.')
+  if (!questions.length) throw new Say('AI could not write reliable questions. Try again.')
   const title = notes.split('\n')[0].slice(0, 80)
   show(title, terms, questions)
   must(await db.from('sets').insert({ title, notes, terms, questions }))

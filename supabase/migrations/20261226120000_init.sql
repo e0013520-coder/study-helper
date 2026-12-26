@@ -34,7 +34,7 @@ grant select, insert, delete on public.sets to authenticated;
 grant select, insert, update, delete on public.mistakes to authenticated;
 grant all on public.counters to service_role;
 
--- Одним запросом, чтобы одновременные обращения не обошли лимит.
+-- One statement, so parallel requests cannot get past the limit.
 create function public.bump(k text, max_n int) returns boolean language sql set search_path = '' as $$
   with up as (
     insert into public.counters as c (key, n) values (k, 1)

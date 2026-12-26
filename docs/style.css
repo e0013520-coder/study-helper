@@ -41,7 +41,7 @@ button:disabled, input:disabled + .button { background: var(--off); border-color
 .hero { display: grid; grid-template-columns: 5fr 6fr; gap: 64px; align-items: center; min-height: min(640px, calc(100dvh - 72px)); padding-block: 24px 64px }
 .hero h1 { font-size: clamp(36px, 5vw, 56px); letter-spacing: -.02em }
 .lead { font-size: 20px; color: var(--ink-2); margin-block: 20px 28px; max-width: 34ch }
-/* Лист в клетку с красными полями: конспект, из которого берутся ответы */
+/* Squared notebook sheet with a red margin: the notes the answers come from */
 .sheet { position: relative; background: linear-gradient(var(--cell) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--cell) 1px, transparent 1px) 0 0 / 24px 24px, var(--sheet); border: 1px solid var(--line); border-radius: var(--r); padding: 32px 32px 32px 72px; font-size: 18px; line-height: 1.7 }
 .sheet::before { content: ''; position: absolute; inset: 0 auto 0 48px; width: 1px; background: var(--margin) }
 .sheet-title { font-weight: 600; font-size: 20px; margin-bottom: 8px }
