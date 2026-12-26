@@ -4,6 +4,8 @@ import { cleanReply, cleanSpot, goodQuestion, inNotes, mistakesFor, splitLines }
 import { handle } from './supabase/functions/api/handler.mjs'
 import { dayAfter, nextReview } from './docs/schedule.mjs'
 import { topics } from './docs/topics.mjs'
+import { lessons } from './docs/lessons.mjs'
+import { applyEdits, splitLines as splitInPage } from './docs/lines.mjs'
 
 const notes = 'Фотосинтез идёт\nв хлоропластах. При этом выделяется кислород.'
 const q = { question: 'Где идёт фотосинтез?', answer: 'В хлоропластах', wrong: ['В ядре', 'В корне', 'В вакуоли'], quote: 'фотосинтез идет в хлоропластах' }
@@ -55,6 +57,23 @@ test('школьные темы: у каждого вопроса 4 разных
   assert.equal(new Set(all.map(q => q.question)).size, all.length) // в базе ошибка хранится по тексту вопроса
   for (const grade of ['6', '7', '8', '9–12']) for (const subject of ['Math', 'Science'])
     assert.ok(topics.some(t => t.subject === subject && t.grades.includes(grade)), grade + subject)
+})
+
+test('уроки: есть у каждой темы, в каждом шаге всё заполнено', () => {
+  assert.deepEqual(Object.keys(lessons).sort(), topics.map(t => t.code).sort())
+  for (const { text, question, answer, wrong, why } of Object.values(lessons).flat()) {
+    assert.ok([text, question, answer, ...wrong, why].every(s => s?.trim()), question)
+    assert.equal(new Set([answer, ...wrong]).size, 3, question)
+  }
+})
+
+test('обмани друга: правки попадают в текст, а пустые и прежние не считаются', () => {
+  const notes = 'Cells\nThe nucleus stores DNA. Mitochondria release energy.\n\nPlants have a cell wall.'
+  const lines = splitInPage(notes)
+  assert.deepEqual(lines, splitLines(notes)) // страница и сервер делят конспект одинаково
+  const { lines: shown, answers } = applyEdits(lines, ['Cells', ' The nucleus  stores fat. ', '', 'Plants have a cell wall.'])
+  assert.deepEqual(answers, [{ n: 1, was: 'The nucleus stores DNA.' }])
+  assert.equal(shown.join(''), notes.replace('DNA', 'fat'))
 })
 
 test('повторение через 1, 3 и 7 дней', () => {

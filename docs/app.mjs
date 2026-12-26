@@ -1,6 +1,8 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm'
 import { dayAfter, nextReview } from './schedule.mjs'
 import { topics } from './topics.mjs'
+import { lessons } from './lessons.mjs'
+import { applyEdits, splitLines } from './lines.mjs'
 
 // This key is public: other users' data is protected by row level security.
 const URL_ = 'https://bitdmlutsneuyzqefuag.supabase.co'
@@ -29,7 +31,7 @@ async function api(path, body, type = 'application/json', method = 'POST') {
 }
 
 async function busy(work, target = $('status')) {
-  const controls = [$('file'), $('spot'), $('make'), $('review'), $('add'), $('spot-again')]
+  const controls = [$('file'), $('spot'), $('make'), $('review'), $('add'), $('spot-again'), $('trick'), $('trick-again')]
   line = target
   controls.forEach(c => { c.disabled = true })
   target.classList.add('working')
@@ -92,20 +94,26 @@ function showUser(session) {
   $('guest').hidden = $('login-open').hidden = Boolean(id)
   $('app').hidden = $('account').hidden = $('delete-account').hidden = !id
   $('who').textContent = $('who').title = session?.user.email.split('@')[0] ?? ''
-  $('due').hidden = $('saved').hidden = true
+  $('due').hidden = $('saved').hidden = $('tricks').hidden = true
   closeQuiz()
   $('sets').replaceChildren()
+  $('dares').replaceChildren()
   setNotes('')
   if (id) refresh().catch(err => say(explain(err)))
 }
+// A friend's link opens only the game, with or without an account.
+const dare = location.hash.match(/^#play=([0-9a-f-]{36})$/)?.[1]
+addEventListener('hashchange', () => location.reload())
+if (dare) setTimeout(playDare)
 // setTimeout: calling the database directly inside this handler makes supabase-js hang.
-db.auth.onAuthStateChange((_, session) => setTimeout(showUser, 0, session))
+else db.auth.onAuthStateChange((_, session) => setTimeout(showUser, 0, session))
 
 /* Lists */
 async function refresh() {
-  const [due, sets] = await Promise.all([
+  const [due, sets, dares] = await Promise.all([
     db.from('mistakes').select('question', { count: 'exact', head: true }).lte('due', dayAfter(new Date(), 0)),
     db.from('sets').select('id, title').order('created_at', { ascending: false }).limit(50),
+    db.from('dares').select('id, title, answers, plays(player, caught)').gt('created_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('created_at', { ascending: false }),
   ])
   must(due)
   $('due').hidden = !due.count
@@ -127,7 +135,10 @@ async function refresh() {
     li.append(open, remove)
     return li
   }))
+  listDares(must(dares))
 }
+// Friends play while this page is in the background, so load their scores when the student comes back.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && userId) refresh().catch(console.error) })
 
 /* Quiz */
 const MAX_QUESTIONS = 100 // the server and the database check this too
@@ -192,6 +203,7 @@ function show(title, terms, questions, steps = {}, set = null) {
   bar.append(el('span', '', 'muted'), el('button', 'Check answers', 'primary'))
   $('quiz').replaceChildren(...questions.map(questionBox), bar)
   $('quiz').onchange = countAnswers
+  $('quiz').oninput = null
   countAnswers()
   // Questions added while the quiz is open join it, so take them from the set at that moment
   $('quiz').onsubmit = e => { e.preventDefault(); check(asking, steps) }
@@ -240,40 +252,51 @@ function finish(score, results, steps = {}) {
 }
 
 /* Spot the mistake */
-function showSpot({ lines, mistakes }) {
+// Draws the notes as lines to mark. No more marks than mistakes, otherwise marking every line would win.
+function markLines(lines, count) {
   openSet = null
   $('terms').replaceChildren()
-  const wrong = new Map(mistakes.map(m => [m.n, m]))
   const page = el('p', '', 'sheet lines'), bar = el('div', '', 'bar')
-  const labels = lines.map((text, i) => {
-    const label = el('label', '', 'line'), shown = text.trim()
-    label.append(Object.assign(document.createElement('input'), { type: 'checkbox' }), el('span', wrong.get(i)?.changed ?? shown))
+  const labels = lines.map(text => {
+    const label = el('label', '', 'line')
+    label.append(Object.assign(document.createElement('input'), { type: 'checkbox' }), el('span', text.trim()))
     page.append(label, text.slice(text.trimEnd().length))
     return label
   })
   const inputs = labels.map(label => label.firstChild)
   bar.append(el('span', '', 'muted'), el('button', 'Check', 'primary'))
-  $('quiz').replaceChildren(el('p', `${mistakes.length === 1 ? '1 line is' : `${mistakes.length} lines are`} wrong. Tap a line to mark it.`, 'lead'), page, bar)
-  // No more marks than mistakes, otherwise marking every line would win.
+  $('quiz').replaceChildren(el('p', `${count === 1 ? '1 line is' : `${count} lines are`} wrong. Tap a line to mark it.`, 'lead'), page, bar)
   $('quiz').onchange = () => {
     const marked = inputs.filter(input => input.checked).length
-    bar.firstChild.textContent = `${marked} of ${mistakes.length} marked`
+    bar.firstChild.textContent = `${marked} of ${count} marked`
     bar.lastChild.disabled = !marked
-    for (const input of inputs) input.disabled = !input.checked && marked === mistakes.length
+    for (const input of inputs) input.disabled = !input.checked && marked === count
   }
+  $('quiz').oninput = null
   $('quiz').onchange()
+  return labels
+}
+
+// Corrects the lines in red pen. right: line number -> the original sentence. Returns the numbers of the caught lines.
+function markAnswers(labels, right) {
+  $('quiz').firstChild.remove()
+  return labels.flatMap((label, i) => {
+    const input = label.firstChild, mistake = right.has(i)
+    input.disabled = true
+    if (!mistake && !input.checked) return []
+    label.classList.add(!mistake ? 'fine' : input.checked ? 'found' : 'missed')
+    label.append(' ', mistake ? el('ins', right.get(i)) : '', el('small', !mistake ? 'This line was right' : input.checked ? 'Caught' : 'Missed'))
+    return mistake && input.checked ? [i] : []
+  })
+}
+
+function showSpot({ lines, mistakes }) {
+  const changed = new Map(mistakes.map(m => [m.n, m.changed]))
+  const labels = markLines(lines.map((text, i) => changed.has(i) ? changed.get(i) + text.slice(text.trimEnd().length) : text), mistakes.length)
   $('quiz').onsubmit = e => {
     e.preventDefault()
-    const results = labels.flatMap((label, i) => {
-      const mistake = wrong.get(i), { checked } = inputs[i]
-      inputs[i].disabled = true
-      if (!mistake && !checked) return []
-      label.classList.add(!mistake ? 'fine' : checked ? 'found' : 'missed')
-      label.append(' ', mistake ? el('ins', mistake.q.quote) : '', el('small', !mistake ? 'This line was right' : checked ? 'Caught' : 'Missed'))
-      return mistake ? [{ q: mistake.q, correct: checked }] : []
-    })
-    $('quiz').firstChild.remove()
-    finish(`You caught ${results.filter(r => r.correct).length} of ${results.length}`, results)
+    const caught = markAnswers(labels, new Map(mistakes.map(m => [m.n, m.q.quote])))
+    finish(`You caught ${caught.length} of ${mistakes.length}`, mistakes.map(m => ({ q: m.q, correct: caught.includes(m.n) })))
   }
   openResult('Spot the mistake')
 }
@@ -285,6 +308,124 @@ async function hideMistakes(notes) {
   showSpot(game)
   return game
 }
+/* Trick a friend */
+const MAX_TRICKS = 5 // the database checks this too
+const linkTo = id => `${location.origin}${location.pathname}#play=${id}`
+function copyButton(id) {
+  const button = Object.assign(el('button', 'Copy link', 'quiet'), { type: 'button' })
+  button.onclick = async () => {
+    try { await navigator.clipboard.writeText(linkTo(id)); button.textContent = 'Copied' } catch { prompt('Copy this link:', linkTo(id)) }
+  }
+  return button
+}
+
+function listDares(rows) {
+  $('tricks').hidden = !rows.length
+  $('dares').replaceChildren(...rows.map(({ id, title, answers, plays }) => {
+    const li = el('li', ''), text = el('div', title, 'open'), remove = el('button', 'Delete', 'quiet')
+    text.append(...plays.map(p => el('p', `${p.player} caught ${p.caught} of ${answers.length}`, 'small')))
+    if (!plays.length) text.append(el('p', 'Nobody has played yet', 'muted small'))
+    remove.setAttribute('aria-label', `Delete the link: ${title}`)
+    remove.onclick = () => busy(async () => {
+      if (!confirm(`Delete the link “${title}”? It will stop working.`)) return
+      must(await db.from('dares').delete().eq('id', id))
+      await refresh()
+    })
+    li.append(text, copyButton(id), remove)
+    return li
+  }))
+}
+
+function trick(notes) {
+  const lines = splitLines(notes)
+  openSet = null
+  $('terms').replaceChildren()
+  const page = el('div', '', 'edits'), bar = el('div', '', 'bar')
+  const fields = lines.map((line, i) => {
+    const text = line.trim(), field = Object.assign(document.createElement('textarea'), { value: text, rows: Math.ceil(text.length / 45), maxLength: text.length + 100 })
+    field.setAttribute('aria-label', `Line ${i + 1}`)
+    field.onchange = () => { field.value = field.value.trim() || text }
+    page.append(field)
+    return field
+  })
+  bar.append(el('span', '', 'muted'), el('button', 'Get a link', 'primary'))
+  $('quiz').replaceChildren(el('p', `Change 1 to ${MAX_TRICKS} lines so that they are false but look true. Your friend will look for them.`, 'lead'), page,
+    el('p', 'Anyone with the link can read these notes for 7 days. Leave out names and other personal data.', 'muted small'), bar)
+  const read = () => applyEdits(lines, fields.map(f => f.value))
+  $('quiz').oninput = () => {
+    const { answers } = read()
+    fields.forEach((f, i) => f.classList.toggle('changed', answers.some(a => a.n === i)))
+    bar.firstChild.textContent = `${answers.length} of ${MAX_TRICKS} changed`
+    bar.lastChild.disabled = !answers.length || answers.length > MAX_TRICKS
+  }
+  $('quiz').oninput()
+  $('quiz').onchange = null
+  $('quiz').onsubmit = e => {
+    e.preventDefault()
+    const game = read()
+    bar.lastChild.disabled = true
+    busy(async () => {
+      try {
+        // The title comes from the changed notes, otherwise it could give the first line away.
+        const { data, error } = await db.from('dares').insert({ title: titleOf(game.lines.join('').trim()), ...game }).select('id').single()
+        if (error?.message === 'too many links') throw new Say('You have 20 links. Delete an old one first.')
+        if (error) throw error
+        showLink(data.id)
+      } finally { bar.lastChild.disabled = false }
+      await refresh()
+    })
+  }
+  openResult('Trick a friend')
+}
+
+function showLink(id) {
+  const box = el('div', '', 'row'), field = Object.assign(document.createElement('input'), { value: linkTo(id), readOnly: true, onfocus: () => field.select() })
+  field.setAttribute('aria-label', 'Link for your friend')
+  const copy = copyButton(id)
+  copy.className = 'primary'
+  box.append(field, copy)
+  $('quiz').replaceChildren(el('p', 'Send it to a friend or to your class chat. They can play without an account, and their score appears under My tricks.', 'lead'), box)
+  $('result-title').textContent = 'Your link is ready'
+  toTitle()
+}
+$('trick').onclick = () => busy(async () => trick(readNotes()))
+$('trick-again').onclick = () => trick(openSet.notes)
+
+function playDare() {
+  $('app').hidden = false
+  $('app').classList.add('quizzing')
+  $('back').hidden = true
+  return busy(async () => {
+    say('Opening the notes…')
+    const game = must(await db.rpc('open_dare', { code: dare }))
+    const gone = 'This link has expired or was deleted. Ask your friend for a new one.'
+    if (!game) throw new Say(gone)
+    const labels = markLines(game.lines, game.count), bar = $('quiz').lastChild
+    const name = Object.assign(document.createElement('input'), { id: 'player', maxLength: 20, required: true, pattern: '.*\\S.*', autocomplete: 'off' })
+    const label = Object.assign(el('label', 'Your nickname, not your real name'), { htmlFor: 'player' })
+    bar.before(label, name)
+    $('quiz').onsubmit = e => {
+      e.preventDefault()
+      bar.lastChild.disabled = true
+      busy(async () => {
+        try {
+          const marks = labels.flatMap((l, i) => l.firstChild.checked ? [i] : [])
+          const answers = must(await db.rpc('play_dare', { code: dare, player: name.value.trim(), marks }))
+          if (!answers) throw new Say(gone)
+          const caught = markAnswers(labels, new Map(answers.map(a => [a.n, a.was])))
+          label.remove()
+          name.remove()
+          bar.replaceWith(Object.assign(el('a', 'Trick them back', 'button primary'), { href: './' }))
+          $('result-title').textContent = `You caught ${caught.length} of ${game.count}`
+          toTitle()
+          say('Your friend can see your score')
+        } finally { bar.lastChild.disabled = false }
+      })
+    }
+    openResult('A friend hid mistakes here')
+  })
+}
+
 $('spot-again').onclick = () => busy(() => hideMistakes(openSet.notes), $('more-status'))
 
 $('add').onclick = () => busy(async () => {
@@ -312,13 +453,54 @@ $('review').onclick = () => busy(async () => {
   if (rows.length) show('Review', [], rows.map(r => r.data), Object.fromEntries(rows.map(r => [r.question, r.step])))
 })
 
-/* Practice by grade */
+/* Learn by grade */
+// One step at a time: read, answer, go on. A wrong answer can be tried again.
+function showLesson(topic) {
+  const steps = lessons[topic.code]
+  openSet = null
+  $('terms').replaceChildren()
+  $('quiz').replaceChildren()
+  const add = i => {
+    const { text, question, answer, wrong, why } = steps[i]
+    const card = el('section', '', 'step'), box = el('fieldset', ''), verdict = el('p', '', 'verdict')
+    verdict.setAttribute('role', 'status')
+    card.tabIndex = -1
+    const options = [answer, ...wrong].sort().map(option => {
+      const button = Object.assign(el('button', option, 'option'), { type: 'button' })
+      button.onclick = () => {
+        const correct = option === answer
+        button.classList.add(correct ? 'right' : 'wrong')
+        button.disabled = true
+        verdict.className = `verdict ${correct ? 'ok' : 'bad'}`
+        verdict.textContent = correct ? 'Correct' : 'Not this one. Read the text again and try another answer'
+        if (!correct) return
+        box.disabled = true
+        const last = i === steps.length - 1
+        const next = Object.assign(el('button', last ? 'Take the quiz' : 'Next step', 'primary'), { type: 'button' })
+        next.onclick = () => { if (last) return show(topic.name, [], topic.questions); next.remove(); add(i + 1) }
+        box.append(el('p', why, 'proof'))
+        card.append(next)
+        next.focus({ preventScroll: true })
+      }
+      return button
+    })
+    box.append(el('legend', question), ...options, verdict)
+    card.append(el('p', `Step ${i + 1} of ${steps.length}`, 'muted small'), el('p', text, 'text'), box)
+    $('quiz').append(card)
+    if (i) { card.focus({ preventScroll: true }); card.scrollIntoView() }
+  }
+  add(0)
+  openResult(topic.name)
+}
+
 function listTopics() {
   const { grade, subject } = Object.fromEntries(new FormData($('school')))
   $('topics').replaceChildren(...topics.filter(t => t.grades.includes(grade) && t.subject === subject).map(t => {
-    const li = el('li', ''), open = el('button', t.name, 'quiet open')
-    open.onclick = () => show(t.name, [], t.questions)
-    li.append(open, el('span', t.code, 'muted small'))
+    const li = el('li', ''), open = el('button', t.name, 'quiet open'), quiz = el('button', 'Quiz', 'quiet')
+    open.onclick = () => showLesson(t)
+    quiz.onclick = () => show(t.name, [], t.questions)
+    quiz.setAttribute('aria-label', `Quiz: ${t.name}`)
+    li.append(open, el('span', t.code, 'muted small'), quiz)
     return li
   }))
 }

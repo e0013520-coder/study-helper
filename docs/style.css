@@ -25,9 +25,10 @@ h2 { font-size: 24px }
 .ok { color: var(--ok) }
 mark { background: var(--marker); color: inherit; padding: 2px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
 
-button { font: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; font-weight: 500; min-height: 44px; padding: 8px 20px; border-radius: var(--r); border: 1px solid var(--line); background: var(--sheet); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background-color .15s var(--ease), transform .15s var(--ease) }
-button:active { transform: scale(.97) }
+button, .button { font: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; font-weight: 500; min-height: 44px; padding: 8px 20px; border-radius: var(--r); border: 1px solid var(--line); background: var(--sheet); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background-color .15s var(--ease), transform .15s var(--ease) }
+button:active, .button:active { transform: scale(.97) }
 button:disabled { background: var(--off); border-color: var(--off); color: var(--ink-2); cursor: default; transform: none }
+.button { text-decoration: none }
 .primary { background: var(--pen); border-color: var(--pen); color: var(--sheet) }
 .quiet { background: none; border-color: transparent; color: var(--pen); padding-inline: 12px }
 .danger { color: var(--bad); margin-left: -12px }
@@ -90,6 +91,22 @@ fieldset .option.wrong { background: var(--bad-soft); border-color: var(--bad); 
 #box { aspect-ratio: 5 / 4; --hairline-plate: var(--paper); --hairline-hi: var(--pen); --hairline-edge: var(--field); --hairline-mid: var(--box-mid); --hairline-lo: var(--box-lo); --hairline-stroke: 1.2 }
 
 .due { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--marker); border-radius: var(--r); padding: 16px 20px; margin-bottom: 40px; font-weight: 500 }
+/* Trick a friend: every line of the notes is a field on the same sheet */
+.edits { background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r-lg); overflow: clip; margin-bottom: 16px }
+.edits textarea { display: block; width: 100%; field-sizing: content; resize: none; font: inherit; color: inherit; background: none; border: 0; border-left: 4px solid transparent; padding: 10px 16px }
+.edits textarea + textarea { border-top: 1px solid var(--line) }
+.edits textarea:focus-visible { outline-offset: -3px }
+.edits .changed { background: var(--bad-soft); border-left-color: var(--bad) }
+#quiz > .small { margin-bottom: 16px }
+#quiz .row { padding: 0; gap: 12px }
+#quiz .row input { flex: 1 1 240px; min-width: 0 }
+#quiz label[for=player] { display: block; font-weight: 500; margin-bottom: 8px }
+#player { margin-bottom: 16px }
+.step { scroll-margin-top: 16px }
+.step:focus { outline: none }
+.step + .step { margin-top: 32px; padding-top: 32px; border-top: 1px solid var(--line) }
+.step .text { font-size: 18px; margin-block: 4px 20px; max-width: 65ch }
+button.option { display: flex; width: 100%; justify-content: flex-start; text-align: left; font-weight: 400; border-color: var(--line) }
 dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
 /* One sheet of squared paper: photos go in at the top, their text lands on the page below */
 .composer { margin-top: 20px; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r-lg); overflow: clip }
@@ -106,7 +123,7 @@ dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
 .row label { font-weight: 500 }
 #count, .bar { font-variant-numeric: tabular-nums }
 #count.bad { font-weight: 500 }
-#notes, dialog input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r); padding: 12px }
+#notes, #player, #quiz .row input, dialog input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r); padding: 12px }
 #notes { display: block; resize: vertical; min-height: 168px; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 24px 20px 24px 64px; line-height: 24px; outline: none; background: linear-gradient(90deg, transparent 47px, var(--margin) 47px 48px, transparent 48px), linear-gradient(var(--cell) 1px, transparent 1px) 0 0 / 24px 24px local, linear-gradient(90deg, var(--cell) 1px, transparent 1px) 0 0 / 24px 24px local, var(--sheet) }
 #pages { display: flex; flex-wrap: wrap; gap: 8px; padding-inline: 12px }
 #pages:empty { display: none }
@@ -135,7 +152,7 @@ dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
 #back { margin: 0 0 16px -12px }
 #more { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line) }
 #more-count { margin-top: 8px }
-#spot-again { margin-top: 16px }
+#spot-again, #trick-again { margin: 16px 8px 0 0 }
 #more-status { min-height: 28px; margin-top: 16px; font-weight: 500 }
 
 #result h2:focus { outline: none }
@@ -155,12 +172,14 @@ input[type=radio], input[type=checkbox] { width: 20px; height: 20px; margin: 0; 
 .verdict { font-weight: 600; margin: 12px 12px 4px }
 .proof { margin: 0 12px; color: var(--ink-2) }
 
-#saved, #practice { margin-top: 48px }
-#practice > .muted { margin-top: 8px }
+#saved, #tricks, #practice { margin-top: 48px }
+#practice > .muted, #tricks > .muted { margin-top: 8px }
 #school { justify-content: flex-start; gap: 16px 32px }
 .list { margin-top: 16px }
 .list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-block: 4px }
 .list .open { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; margin-left: -12px; color: var(--ink); overflow-wrap: anywhere }
+
+.list div.open { margin-left: 0; padding-block: 8px }
 
 footer { border-top: 1px solid var(--line); padding-block: 24px max(32px, env(safe-area-inset-bottom, 0px)) }
 dialog { width: calc(100% - 32px); max-width: 440px; overscroll-behavior: contain; transition: opacity .25s var(--ease), transform .25s var(--ease); border: 0; border-radius: var(--r-lg); padding: 28px; color: inherit; background: var(--sheet) }
