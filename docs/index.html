@@ -2,41 +2,54 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f4f6f9">
+<meta name="color-scheme" content="light">
 <title>Study Helper</title>
 <meta name="description" content="A quiz from your own notes: take a photo of the page, answer the questions and review mistakes after 1, 3 and 7 days">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/golos-text@6.0.0/index.css">
 <link rel="stylesheet" href="style.css">
+<!-- A logged-in student must not see the start page flash by -->
+<script>if (localStorage.getItem('sb-bitdmlutsneuyzqefuag-auth-token')) document.documentElement.className = 'in'</script>
 <script type="module" src="app.mjs"></script>
+<script defer src="figure/kernel.js"></script>
+<script type="module" src="demo.mjs"></script>
 </head>
 <body>
 <header class="wrap top">
   <a class="brand" href="./">Study Helper</a>
   <div id="account" hidden><span id="who"></span><button id="logout" class="quiet">Log out</button></div>
-  <button id="login-open" class="quiet" hidden>Log in</button>
+  <button id="login-open" class="quiet">Log in</button>
 </header>
 
 <noscript><p class="wrap">This site needs JavaScript.</p></noscript>
 
-<main id="guest" class="wrap" hidden>
+<main id="guest" class="wrap">
   <section class="hero">
     <div>
-      <h1>A quiz from your own notes</h1>
+      <h1>A quiz from <mark>your own notes</mark></h1>
       <p class="lead">Take a photo of your notebook page. AI writes the questions and shows the line in your notes behind every answer.</p>
       <button id="start" class="primary">Create account</button>
     </div>
-    <figure class="sheet" aria-label="Example: notes and a question made from them">
+    <figure id="demo" class="sheet" aria-label="Try it: notes and a question made from them">
       <p class="sheet-title">Cell structure</p>
       <p>The plasma membrane covers the outside of the cell. The nucleus stores genetic information. <mark>Mitochondria produce energy in the form of ATP.</mark> Ribosomes make proteins.</p>
       <div class="sample">
         <p class="q">What do mitochondria produce?</p>
-        <ul><li>Glucose</li><li>Proteins</li><li class="right">Energy in the form of ATP</li><li>Oxygen</li></ul>
+        <button aria-pressed="false">Glucose</button>
+        <button aria-pressed="false">Proteins</button>
+        <button aria-pressed="false" data-right>Energy in the form of ATP</button>
+        <button aria-pressed="false">Oxygen</button>
+        <p id="demo-verdict" role="status">Pick an answer</p>
       </div>
     </figure>
   </section>
   <section class="days">
-    <h2>Mistakes come back until you remember</h2>
-    <ol><li><b>1 day</b>After a mistake</li><li><b>3 days</b>If you get it right</li><li><b>7 days</b>One last check and the question is learned</li></ol>
+    <div id="box" role="img"></div>
+    <div>
+      <h2>Mistakes come back until you remember</h2>
+      <ol><li data-day="1"><b>1 day</b>After a mistake</li><li data-day="3"><b>3 days</b>If you get it right</li><li data-day="7"><b>7 days</b>One last check and the question is learned</li></ol>
+    </div>
   </section>
 </main>
 
@@ -45,19 +58,21 @@
 
   <section id="maker">
     <h1>New quiz</h1>
-    <div class="files">
+    <div class="drop">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 12 16z"/></svg>
+      <label for="file">Choose photos or PDF</label>
+      <p class="muted small">Up to 5 pages per PDF</p>
       <input id="file" type="file" accept="image/*,application/pdf" multiple>
-      <label for="file" class="button">Choose photos or PDF</label>
-      <span class="muted">Up to 5 pages per PDF</span>
     </div>
-    <label for="notes">Your notes</label>
-    <textarea id="notes" rows="9" maxlength="4000" placeholder="Or paste text here, 200 to 4000 characters"></textarea>
+    <div class="row"><label for="notes">Your notes</label><span id="count" class="muted small"></span></div>
+    <textarea id="notes" rows="9" maxlength="4000" aria-describedby="count" placeholder="Or paste text here, 200 to 4000 characters"></textarea>
     <button id="make" class="primary">Make a quiz</button>
     <p class="muted small">Photos and text are sent to Firecrawl, an AI service. Leave out names, faces and other personal data. AI can be wrong, so check against your notes.</p>
   </section>
   <p id="status" role="status"></p>
 
   <section id="result" hidden>
+    <button id="back" class="quiet">Back to my quizzes</button>
     <h2 id="result-title" tabindex="-1"></h2>
     <dl id="terms"></dl>
     <form id="quiz"></form>
@@ -75,10 +90,10 @@
   <form id="auth-form">
     <h2 id="auth-title"></h2>
     <label for="login">Username</label>
-    <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20">
+    <input id="login" name="login" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required minlength="3" maxlength="20">
     <p id="login-hint" class="muted small">English letters, digits and _. Do not use your real name.</p>
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" required minlength="8" maxlength="72">
+    <input id="password" name="password" type="password" enterkeyhint="go" required minlength="8" maxlength="72">
     <div id="signup-only">
       <p class="muted small">At least 8 characters. Write it down: a lost password cannot be recovered.</p>
       <label class="check"><input id="consent" type="checkbox"> I am 13 or older and a parent allows me to use this site</label>

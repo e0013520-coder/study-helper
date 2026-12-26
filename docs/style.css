@@ -2,14 +2,17 @@
   --paper: #f4f6f9; --sheet: #fdfeff; --ink: #1c2433; --ink-2: #4d5768; --ink-3: #626c7d;
   --line: #d9dfe8; --cell: #e3eaf3; --pen: #2447a8; --pen-dark: #1b3788; --pen-soft: #e8edf9;
   --marker: #ffe36e; --margin: #e2747c; --field: #7f8a9c; --off: #e4e8ee; --scrim: rgb(28 36 51 / .5); --ok: #1b6a43; --bad: #a92f39;
-  --r: 8px; --r-lg: 16px; --ease: cubic-bezier(.2, .7, .2, 1);
+  --box-mid: #a3adbc; --box-lo: #cdd5e0; --ok-soft: #e6f2ea; --bad-soft: #faeaeb;
+  --r: 8px; --r-lg: 16px; --ease: cubic-bezier(.23, 1, .32, 1); --ease-move: cubic-bezier(.77, 0, .175, 1);
 }
 * { box-sizing: border-box }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; accent-color: var(--pen); caret-color: var(--pen); scrollbar-color: var(--field) var(--paper) }
+::selection { background: var(--marker); color: var(--ink) }
 html, body { overflow-x: clip }
-[hidden] { display: none !important }
+[hidden], .in #guest, .in #login-open, .quizzing > :not(#status, #result) { display: none !important }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.55 'Golos Text Variable', system-ui, sans-serif; min-height: 100dvh; display: flex; flex-direction: column }
 main { flex: 1 }
-.wrap { width: 100%; max-width: 1120px; margin-inline: auto; padding-inline: 24px }
+.wrap { width: 100%; max-width: 1120px; margin-inline: auto; padding-inline: max(24px, env(safe-area-inset-left, 0px)) max(24px, env(safe-area-inset-right, 0px)) }
 #app { max-width: 768px; padding-block: 24px 64px }
 h1, h2, p, ul, ol, dl, dd, figure { margin: 0 }
 ul, ol { padding: 0; list-style: none }
@@ -22,24 +25,35 @@ h2 { font-size: 24px }
 .ok { color: var(--ok) }
 mark { background: var(--marker); color: inherit; padding: 2px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
 
-button, .button { font: inherit; font-weight: 500; min-height: 44px; padding: 8px 20px; border-radius: var(--r); border: 1px solid var(--line); background: var(--sheet); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background-color .15s var(--ease), transform .15s var(--ease) }
-button:active, .button:active { transform: scale(.97) }
-button:disabled, input:disabled + .button { background: var(--off); border-color: var(--off); color: var(--ink-2); cursor: default; transform: none }
+button { font: inherit; touch-action: manipulation; user-select: none; -webkit-user-select: none; font-weight: 500; min-height: 44px; padding: 8px 20px; border-radius: var(--r); border: 1px solid var(--line); background: var(--sheet); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background-color .15s var(--ease), transform .15s var(--ease) }
+button:active { transform: scale(.97) }
+button:disabled { background: var(--off); border-color: var(--off); color: var(--ink-2); cursor: default; transform: none }
 .primary { background: var(--pen); border-color: var(--pen); color: var(--sheet) }
 .quiet { background: none; border-color: transparent; color: var(--pen); padding-inline: 12px }
 .danger { color: var(--bad); margin-left: -12px }
-@media (hover: hover) {
-  button:hover:enabled, .button:hover { background: var(--pen-soft) }
+@media (hover: hover) and (pointer: fine) {
+  .option:hover { background: var(--pen-soft) }
+  .drop:hover { border-color: var(--pen) }
+  .brand:hover { color: var(--pen) }
+  button:hover:enabled { background: var(--pen-soft) }
   .primary:hover:enabled { background: var(--pen-dark) }
 }
-:focus-visible, input:focus-visible + .button { outline: 3px solid var(--pen); outline-offset: 2px }
+:focus-visible, .drop:has(:focus-visible) { outline: 3px solid var(--pen); outline-offset: 2px }
 
 .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px }
 .brand { font-weight: 600; color: inherit; text-decoration: none }
-#account { display: flex; align-items: center; gap: 8px }
+.brand, .top button { flex: none; white-space: nowrap }
+#account { display: flex; align-items: center; gap: 8px; min-width: 0 }
+#who { overflow: hidden; text-overflow: ellipsis }
 
 .hero { display: grid; grid-template-columns: 5fr 6fr; gap: 64px; align-items: center; min-height: min(640px, calc(100dvh - 72px)); padding-block: 24px 64px }
 .hero h1 { font-size: clamp(36px, 5vw, 56px); letter-spacing: -.02em }
+/* The marker: drawn once under the headline, then again on the notes when an answer is picked */
+.hero mark { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 0 / 100% 100%; box-decoration-break: slice; -webkit-box-decoration-break: slice }
+.hero h1 mark { background-position: 0 82%; background-size: 100% 38%; animation: draw .7s .15s var(--ease-move) backwards }
+.sheet mark { background-size: 0% 100%; transition: background-size .55s var(--ease-move) }
+.found mark { background-size: 100% 100% }
+@keyframes draw { from { background-size: 0% 38% } }
 .lead { font-size: 20px; color: var(--ink-2); margin-block: 20px 28px; max-width: 34ch }
 /* Squared notebook sheet with a red margin: the notes the answers come from */
 .sheet { position: relative; background: linear-gradient(var(--cell) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, var(--cell) 1px, transparent 1px) 0 0 / 24px 24px, var(--sheet); border: 1px solid var(--line); border-radius: var(--r); padding: 32px 32px 32px 72px; font-size: 18px; line-height: 1.7 }
@@ -47,37 +61,58 @@ button:disabled, input:disabled + .button { background: var(--off); border-color
 .sheet-title { font-weight: 600; font-size: 20px; margin-bottom: 8px }
 .sample { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-top: 28px; font-size: 16px; line-height: 1.5 }
 .q { font-weight: 600; margin-bottom: 8px }
-.sample li { padding: 8px 12px }
-.right { color: var(--ok); font-weight: 500; box-shadow: inset 0 0 0 1px currentColor; border-radius: 4px }
+.sample button { width: 100%; justify-content: flex-start; text-align: left; border-color: transparent; padding-inline: 12px; font-weight: 400 }
+#demo-verdict { margin: 8px 12px 0; color: var(--ink-2); font-weight: 500 }
+.sample .right, fieldset .option.right { background: var(--ok-soft); border-color: var(--ok); color: var(--ok) }
+.sample .wrong, fieldset .option.wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad) }
 
-.days { padding-block: 48px 80px; border-top: 1px solid var(--line) }
-.days ol { display: grid; grid-template-columns: 1fr 3fr 7fr; margin-top: 32px }
-.days li { border-top: 3px solid var(--pen); padding: 16px 24px 0 0; color: var(--ink-2) }
-.days li:nth-child(2) { border-color: color-mix(in srgb, var(--pen) 65%, var(--paper)) }
-.days li:nth-child(3) { border-color: color-mix(in srgb, var(--pen) 35%, var(--paper)) }
-.days b { display: block; font-weight: 600; font-size: 20px; color: var(--ink); white-space: nowrap }
+.days { display: grid; grid-template-columns: 6fr 5fr; gap: 64px; align-items: center; padding-block: 48px 80px; border-top: 1px solid var(--line) }
+.days ol { margin-top: 24px }
+.days li { display: flex; align-items: baseline; border-top: 1px solid var(--line); padding-block: 16px; color: var(--ink-2) }
+.days b { flex: none; width: 104px; font-weight: 600; font-size: 20px; color: var(--ink) }
+.days li.on { color: var(--ink) }
+.days li.on b { color: var(--pen) }
+#box { aspect-ratio: 5 / 4; --hairline-plate: var(--paper); --hairline-hi: var(--pen); --hairline-edge: var(--field); --hairline-mid: var(--box-mid); --hairline-lo: var(--box-lo); --hairline-stroke: 1.2 }
 
 .due { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--marker); border-radius: var(--r); padding: 16px 20px; margin-bottom: 40px; font-weight: 500 }
-#maker label:not(.button), dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
-.files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 20px }
-#file { position: absolute; opacity: 0; width: 1px; height: 1px }
+dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
+.drop { position: relative; display: grid; justify-items: center; gap: 4px; margin-top: 20px; padding: 28px 20px; text-align: center; background: var(--sheet); border: 1.5px dashed var(--field); border-radius: var(--r-lg); transition: border-color .15s var(--ease), background-color .15s var(--ease) }
+.drop svg { width: 32px; height: 32px; fill: none; stroke: var(--pen); stroke-width: 1.5; stroke-linejoin: round }
+.drop label { font-weight: 600; color: var(--pen) }
+.drop.over { border-color: var(--pen); background: var(--pen-soft) }
+.drop:has(:disabled) { background: var(--off); border-color: var(--line) }
+.drop:has(:disabled) label { color: var(--ink-2) }
+#file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px }
+#file:disabled { cursor: default }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin: 24px 0 8px }
+.row label { font-weight: 500 }
+#count, .bar { font-variant-numeric: tabular-nums }
+#count.bad { font-weight: 500 }
 textarea, dialog input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r); padding: 12px }
 textarea { display: block; resize: vertical; margin-bottom: 16px }
 ::placeholder { color: var(--ink-3); opacity: 1 }
-#maker .small { margin-top: 16px }
+#make ~ .small { margin-top: 16px }
 #status { min-height: 28px; margin-block: 16px; font-weight: 500 }
+/* The marker runs along a line while the AI works; short waits do not show it */
+.working:not(:empty)::after { content: ''; display: block; height: 8px; margin-top: 12px; border-radius: 4px; background: linear-gradient(var(--marker), var(--marker)) no-repeat var(--cell); background-size: 35% 100%; animation: run 1.6s var(--ease-move) infinite alternate }
+@keyframes run { from { background-position: 0 0 } to { background-position: 100% 0 } }
+.quizzing #status:empty { display: none }
+#back { margin: 0 0 16px -12px }
 
 #result h2:focus { outline: none }
 #terms { margin-block: 16px 32px }
+#terms:not(:empty) { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 20px 20px }
 dt { font-weight: 600; margin-top: 12px }
 dd { color: var(--ink-2) }
 fieldset { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--sheet); padding: 20px; margin: 0 0 16px; min-width: 0 }
 legend { float: left; width: 100%; font-weight: 600; font-size: 18px; padding: 0; margin-bottom: 8px }
 legend + * { clear: both }
-.option { display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: var(--r); cursor: pointer; overflow-wrap: anywhere }
+.option { border: 1px solid transparent; touch-action: manipulation; display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 8px 12px; border-radius: var(--r); cursor: pointer; overflow-wrap: anywhere }
 .option:has(:checked) { background: var(--pen-soft) }
+.option + .option { margin-top: 4px }
 fieldset:disabled .option { cursor: default }
 input[type=radio], input[type=checkbox] { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--pen) }
+.bar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 12px max(12px, env(safe-area-inset-bottom, 0px)); background: var(--paper); border-top: 1px solid var(--line) }
 .verdict { font-weight: 600; margin: 12px 12px 4px }
 .proof { margin: 0 12px; color: var(--ink-2) }
 
@@ -86,8 +121,9 @@ input[type=radio], input[type=checkbox] { width: 20px; height: 20px; margin: 0; 
 #sets li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-block: 4px }
 #sets .open { flex: 1; min-width: 0; justify-content: flex-start; text-align: left; margin-left: -12px; color: var(--ink); overflow-wrap: anywhere }
 
-footer { border-top: 1px solid var(--line); padding-block: 24px 32px }
-dialog { width: 100%; max-width: 440px; border: 0; border-radius: var(--r-lg); padding: 28px; color: inherit; background: var(--sheet) }
+footer { border-top: 1px solid var(--line); padding-block: 24px max(32px, env(safe-area-inset-bottom, 0px)) }
+dialog { width: calc(100% - 32px); max-width: 440px; overscroll-behavior: contain; transition: opacity .25s var(--ease), transform .25s var(--ease); border: 0; border-radius: var(--r-lg); padding: 28px; color: inherit; background: var(--sheet) }
+@starting-style { dialog[open] { opacity: 0; transform: translateY(12px) } }
 dialog::backdrop { background: var(--scrim) }
 dialog .small { margin-top: 8px }
 dialog .check { display: flex; gap: 12px; align-items: flex-start; font-weight: 400 }
@@ -95,10 +131,10 @@ dialog .check { display: flex; gap: 12px; align-items: flex-start; font-weight: 
 #auth-submit { width: 100%; margin-bottom: 8px }
 
 @media (max-width: 800px) {
-  .wrap { padding-inline: 16px }
+  .wrap { padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)) }
   .hero { grid-template-columns: 1fr; gap: 40px; min-height: 0; padding-block: 24px 48px }
   .sheet { padding: 24px 16px 24px 48px; font-size: 17px }
   .sheet::before { left: 32px }
-  .days ol { grid-template-columns: 1fr; gap: 24px }
+  .days { grid-template-columns: 1fr; gap: 24px; padding-block: 32px 48px }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+@media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; animation: none !important } }

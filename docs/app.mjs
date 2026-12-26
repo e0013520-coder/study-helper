@@ -28,7 +28,11 @@ async function api(path, body, type = 'application/json', method = 'POST') {
 async function busy(work) {
   const controls = [$('file'), $('make'), $('review')]
   controls.forEach(c => { c.disabled = true })
-  try { await work() } catch (err) { say(explain(err)) } finally { controls.forEach(c => { c.disabled = false }) }
+  $('status').classList.add('working')
+  try { await work() } catch (err) { say(explain(err)) } finally {
+    controls.forEach(c => { c.disabled = false })
+    $('status').classList.remove('working')
+  }
 }
 
 /* Accounts */
@@ -80,13 +84,14 @@ function showUser(session) {
   const id = session?.user.id ?? null
   if (id === userId) return // a token refresh must not reset the screen
   userId = id
+  document.documentElement.className = id ? 'in' : ''
   $('guest').hidden = $('login-open').hidden = Boolean(id)
   $('app').hidden = $('account').hidden = $('delete-account').hidden = !id
-  $('who').textContent = session?.user.email.split('@')[0] ?? ''
-  $('result').hidden = $('due').hidden = $('saved').hidden = true
+  $('who').textContent = $('who').title = session?.user.email.split('@')[0] ?? ''
+  $('due').hidden = $('saved').hidden = true
+  closeQuiz()
   $('sets').replaceChildren()
-  $('notes').value = ''
-  say('')
+  setNotes('')
   if (id) refresh().catch(err => say(explain(err)))
 }
 // setTimeout: calling the database directly inside this handler makes supabase-js hang.
@@ -121,6 +126,15 @@ async function refresh() {
 }
 
 /* Quiz */
+// While a quiz is open, the form and the lists are hidden.
+function closeQuiz() {
+  $('app').classList.remove('quizzing')
+  $('result').hidden = true
+  say('')
+  scrollTo(0, 0)
+}
+$('back').onclick = closeQuiz
+
 function show(title, terms, questions, steps = {}) {
   $('result-title').textContent = title
   $('terms').replaceChildren(...terms.flatMap(t => [el('dt', t.term), el('dd', t.meaning)]))
@@ -132,8 +146,15 @@ function show(title, terms, questions, steps = {}) {
       return label
     }))
     return box
-  }), el('button', 'Check answers', 'primary'))
+  }))
+  const bar = el('div', '', 'bar'), count = el('span', '', 'muted')
+  const countAnswers = () => { count.textContent = `${$('quiz').querySelectorAll(':checked').length} of ${questions.length} answered` }
+  bar.append(count, el('button', 'Check answers', 'primary'))
+  $('quiz').append(bar)
+  $('quiz').onchange = countAnswers
+  countAnswers()
   $('quiz').onsubmit = e => { e.preventDefault(); check(questions, steps) }
+  $('app').classList.add('quizzing')
   $('result').hidden = false
   say('')
   $('result-title').focus({ preventScroll: true })
@@ -146,10 +167,15 @@ function check(questions, steps) {
   results.forEach(({ q, correct }, i) => {
     const box = form.children[i], proof = el('p', 'In your notes: ', 'proof')
     box.disabled = true
+    for (const input of box.querySelectorAll('input')) {
+      if (input.value === q.answer) input.parentElement.classList.add('right')
+      else if (input.checked) input.parentElement.classList.add('wrong')
+    }
     proof.append(el('mark', q.quote))
     box.append(el('p', correct ? 'Correct' : `Wrong. Correct answer: ${q.answer}`, `verdict ${correct ? 'ok' : 'bad'}`), proof)
   })
-  form.lastChild.remove()
+  const done = Object.assign(el('button', 'Done', 'primary'), { type: 'button', onclick: closeQuiz })
+  form.lastChild.replaceWith(done)
   const score = `Score: ${results.filter(r => r.correct).length} of ${results.length}`
   $('result-title').textContent = score
   $('result-title').focus({ preventScroll: true })
@@ -175,6 +201,18 @@ $('review').onclick = () => busy(async () => {
 })
 
 /* New quiz */
+const MIN = 200, MAX = 4000
+function countNotes() {
+  const n = $('notes').value.trim().length
+  $('count').textContent = `${n} of ${MAX}` + (n > MAX ? `, delete ${n - MAX}` : n && n < MIN ? `, add ${MIN - n} more` : '')
+  $('count').classList.toggle('bad', n > MAX)
+}
+function setNotes(text) { $('notes').value = text; countNotes() }
+$('notes').oninput = countNotes
+
+// The file input covers the whole box, so the browser handles drag and drop itself.
+for (const [event, over] of [['dragenter', true], ['dragleave', false], ['drop', false]]) $('file').addEventListener(event, () => $('file').parentElement.classList.toggle('over', over))
+
 // Redrawing the photo makes it smaller and strips the location and other hidden data.
 async function toJpeg(file) {
   const image = await createImageBitmap(file)
@@ -193,21 +231,23 @@ $('file').onchange = () => busy(async () => {
     let body = file
     if (!pdf) try { body = await toJpeg(file) } catch { throw new Say(`Could not open “${file.name}”. Use a JPG or PNG photo, or a PDF.`) }
     const { text } = await api('file', body, pdf ? 'application/pdf' : 'image/jpeg')
-    $('notes').value = [$('notes').value.trim(), text].filter(Boolean).join('\n\n')
+    setNotes([$('notes').value.trim(), text].filter(Boolean).join('\n\n'))
   }
-  const n = $('notes').value.length
-  if (files.length) say(n > 4000 ? `That is ${n} characters and the limit is 4000. Delete what you do not need.` : 'Check the text, fix any mistakes and press “Make a quiz”')
+  const n = $('notes').value.trim().length
+  if (files.length) say(n > MAX ? `Your notes are too long. Delete ${plural(n - MAX, 'character')} you do not need.` : 'Check the text, fix any mistakes and press “Make a quiz”')
 })
 
 $('make').onclick = () => busy(async () => {
   const notes = $('notes').value.trim()
-  if (notes.length < 200) throw new Say('Your notes need at least 200 characters.')
+  if (notes.length < MIN) throw new Say(`Your notes need at least ${MIN} characters.`)
+  if (notes.length > MAX) throw new Say(`Your notes are too long. Delete ${plural(notes.length - MAX, 'character')} you do not need.`)
   say('Making your quiz, this can take up to a minute…')
   const { terms, questions } = await api('quiz', JSON.stringify({ notes }))
   if (!questions.length) throw new Say('AI could not write reliable questions. Try again.')
-  const title = notes.split('\n')[0].slice(0, 80)
+  const line = notes.split('\n')[0]
+  const title = line.length > 80 ? line.slice(0, 79).replace(/\s+\S*$/, '') + '…' : line
   show(title, terms, questions)
   must(await db.from('sets').insert({ title, notes, terms, questions }))
-  $('notes').value = ''
+  setNotes('')
   await refresh()
 })

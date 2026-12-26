@@ -26,4 +26,4 @@ node --test
 
 ## Use of AI
 
-The code and design were made with Claude Code. Design workflow: the `design-stack` skill, direction and rules from `unslop` (by Damir Sokolovsky, @heydamir, CC BY 4.0), checked with the `hallmark` linter. Firecrawl writes the quizzes and reads text from photos.
+The code and design were made with Claude Code. Design workflow: the `design-stack` skill, direction and rules from `unslop` (by Damir Sokolovsky, @heydamir, CC BY 4.0), checked with the `hallmark` linter. The card box on the start page runs on [`@lucasmarkes/hairline`](https://www.npmjs.com/package/@lucasmarkes/hairline) (MIT, `docs/figure/LICENSE`). Firecrawl writes the quizzes and reads text from photos.
