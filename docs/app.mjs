@@ -8,7 +8,9 @@ const db = createClient(URL_, KEY)
 
 const $ = id => document.getElementById(id)
 const el = (tag, text, cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls })
-const say = text => { $('status').textContent = text }
+let line = $('status') // where messages go: the top of the page or the block with more questions
+const say = text => { line.textContent = text }
+const chosen = name => Number(document.querySelector(`input[name=${name}]:checked`).value)
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 // An error with a message for the student. Any other error is shown as a connection problem.
@@ -25,13 +27,14 @@ async function api(path, body, type = 'application/json', method = 'POST') {
   return data
 }
 
-async function busy(work) {
-  const controls = [$('file'), $('make'), $('review')]
+async function busy(work, target = $('status')) {
+  const controls = [$('file'), $('make'), $('review'), $('add')]
+  line = target
   controls.forEach(c => { c.disabled = true })
-  $('status').classList.add('working')
+  target.classList.add('working')
   try { await work() } catch (err) { say(explain(err)) } finally {
     controls.forEach(c => { c.disabled = false })
-    $('status').classList.remove('working')
+    target.classList.remove('working')
   }
 }
 
@@ -112,8 +115,8 @@ async function refresh() {
     const li = el('li', ''), open = el('button', title, 'quiet open'), remove = el('button', 'Delete', 'quiet')
     remove.setAttribute('aria-label', `Delete: ${title}`)
     open.onclick = () => busy(async () => {
-      const set = must(await db.from('sets').select('title, terms, questions').eq('id', id).single())
-      show(set.title, set.terms, set.questions)
+      const set = must(await db.from('sets').select('id, title, notes, terms, questions').eq('id', id).single())
+      show(set.title, set.terms, set.questions, {}, set)
     })
     remove.onclick = () => busy(async () => {
       if (!confirm(`Delete “${title}”?`)) return
@@ -126,8 +129,14 @@ async function refresh() {
 }
 
 /* Quiz */
+const MAX_QUESTIONS = 100 // the server and the database check this too
+let asking = [] // the questions on screen, in order
+let openSet = null // the saved quiz on screen; a review has none
+
 // While a quiz is open, the form and the lists are hidden.
 function closeQuiz() {
+  openSet = null
+  line = $('status')
   $('app').classList.remove('quizzing')
   $('result').hidden = true
   say('')
@@ -135,25 +144,46 @@ function closeQuiz() {
 }
 $('back').onclick = closeQuiz
 
-function show(title, terms, questions, steps = {}) {
+function questionBox(q, i) {
+  const box = el('fieldset', '')
+  box.append(el('legend', q.question), ...[q.answer, ...q.wrong].sort().map(option => {
+    const label = el('label', '', 'option')
+    label.append(Object.assign(document.createElement('input'), { type: 'radio', name: i, value: option }), el('span', option))
+    return label
+  }))
+  return box
+}
+
+function countAnswers() {
+  const bar = $('quiz').querySelector('.bar')
+  if (!bar) return
+  const answered = $('quiz').querySelectorAll(':checked').length
+  bar.firstChild.textContent = `${answered} of ${$('quiz').querySelectorAll('fieldset').length} answered`
+  bar.lastChild.disabled = !answered
+}
+
+function showMore() {
+  $('more').hidden = !openSet?.id
+  if (!openSet) return
+  const n = openSet.questions.length
+  $('more-count').textContent = `This quiz has ${n} of ${MAX_QUESTIONS} questions`
+  $('more-form').hidden = n >= MAX_QUESTIONS
+}
+
+function show(title, terms, questions, steps = {}, set = null) {
+  openSet = set
   $('result-title').textContent = title
   $('terms').replaceChildren(...terms.flatMap(t => [el('dt', t.term), el('dd', t.meaning)]))
-  $('quiz').replaceChildren(...questions.map((q, i) => {
-    const box = el('fieldset', '')
-    box.append(el('legend', q.question), ...[q.answer, ...q.wrong].sort().map(option => {
-      const label = el('label', '', 'option')
-      label.append(Object.assign(document.createElement('input'), { type: 'radio', name: i, value: option, required: true }), el('span', option))
-      return label
-    }))
-    return box
-  }))
-  const bar = el('div', '', 'bar'), count = el('span', '', 'muted')
-  const countAnswers = () => { count.textContent = `${$('quiz').querySelectorAll(':checked').length} of ${questions.length} answered` }
-  bar.append(count, el('button', 'Check answers', 'primary'))
-  $('quiz').append(bar)
+  const bar = el('div', '', 'bar')
+  bar.append(el('span', '', 'muted'), el('button', 'Check answers', 'primary'))
+  $('quiz').replaceChildren(...questions.map(questionBox), bar)
   $('quiz').onchange = countAnswers
   countAnswers()
-  $('quiz').onsubmit = e => { e.preventDefault(); check(questions, steps) }
+  // Questions added while the quiz is open join it, so take them from the set at that moment
+  $('quiz').onsubmit = e => { e.preventDefault(); check(asking, steps) }
+  asking = questions
+  $('more-status').textContent = ''
+  showMore()
   $('app').classList.add('quizzing')
   $('result').hidden = false
   say('')
@@ -163,9 +193,13 @@ function show(title, terms, questions, steps = {}) {
 
 function check(questions, steps) {
   const form = $('quiz'), answers = new FormData(form), now = new Date()
-  const results = questions.map((q, i) => ({ q, correct: answers.get(String(i)) === q.answer }))
-  results.forEach(({ q, correct }, i) => {
-    const box = form.children[i], proof = el('p', 'In your notes: ', 'proof')
+  // Skipped questions are not mistakes: they are left out of the score and stay in the quiz.
+  const boxes = [...form.querySelectorAll('fieldset')]
+  boxes.forEach((box, i) => { box.hidden = !answers.has(String(i)) })
+  const results = questions.map((q, i) => ({ q, box: boxes[i], answer: answers.get(String(i)) })).filter(r => r.answer !== null)
+    .map(r => ({ ...r, correct: r.answer === r.q.answer }))
+  results.forEach(({ q, box, correct }) => {
+    const proof = el('p', 'In your notes: ', 'proof')
     box.disabled = true
     for (const input of box.querySelectorAll('input')) {
       if (input.value === q.answer) input.parentElement.classList.add('right')
@@ -195,6 +229,26 @@ function check(questions, steps) {
   })
 }
 
+$('add').onclick = () => busy(async () => {
+  const set = openSet
+  say('Writing new questions, this can take up to a minute…')
+  const { questions: fresh } = await api('quiz', JSON.stringify({ notes: set.notes, count: chosen('extra'), asked: set.questions.map(q => q.question) }))
+  if (!fresh.length) throw new Say('AI found nothing new to ask about these notes. Try again or add more notes in a new quiz.')
+  const questions = [...set.questions, ...fresh]
+  must(await db.from('sets').update({ questions }).eq('id', set.id))
+  set.questions = questions
+  if (openSet !== set) return say('')
+  if ($('quiz').querySelector('.bar')) { // still answering: put the new questions after the old ones
+    const boxes = fresh.map((q, i) => questionBox(q, asking.length + i))
+    $('quiz').lastChild.before(...boxes)
+    asking = [...asking, ...fresh]
+    countAnswers()
+    showMore()
+    boxes[0].scrollIntoView()
+  } else show(set.title, [], fresh, {}, set)
+  say(`${plural(fresh.length, 'question')} added`)
+}, $('more-status'))
+
 $('review').onclick = () => busy(async () => {
   const rows = must(await db.from('mistakes').select('question, data, step').lte('due', dayAfter(new Date(), 0)).order('due').limit(20))
   if (rows.length) show('Review', [], rows.map(r => r.data), Object.fromEntries(rows.map(r => [r.question, r.step])))
@@ -206,9 +260,21 @@ function countNotes() {
   const n = $('notes').value.trim().length
   $('count').textContent = `${n} of ${MAX}` + (n > MAX ? `, delete ${n - MAX}` : n && n < MIN ? `, add ${MIN - n} more` : '')
   $('count').classList.toggle('bad', n > MAX)
+  if (!n) $('pages').replaceChildren()
 }
 function setNotes(text) { $('notes').value = text; countNotes() }
 $('notes').oninput = countNotes
+
+function addPage(file, image) {
+  const li = el('li', image ? '' : 'PDF')
+  li.title = file.name
+  if (image) {
+    const img = Object.assign(new Image(), { alt: file.name, src: URL.createObjectURL(image) })
+    img.onload = () => URL.revokeObjectURL(img.src)
+    li.append(img)
+  }
+  $('pages').append(li)
+}
 
 // The file input covers the whole box, so the browser handles drag and drop itself.
 for (const [event, over] of [['dragenter', true], ['dragleave', false], ['drop', false]]) $('file').addEventListener(event, () => $('file').parentElement.classList.toggle('over', over))
@@ -232,6 +298,7 @@ $('file').onchange = () => busy(async () => {
     if (!pdf) try { body = await toJpeg(file) } catch { throw new Say(`Could not open “${file.name}”. Use a JPG or PNG photo, or a PDF.`) }
     const { text } = await api('file', body, pdf ? 'application/pdf' : 'image/jpeg')
     setNotes([$('notes').value.trim(), text].filter(Boolean).join('\n\n'))
+    addPage(file, pdf ? null : body)
   }
   const n = $('notes').value.trim().length
   if (files.length) say(n > MAX ? `Your notes are too long. Delete ${plural(n - MAX, 'character')} you do not need.` : 'Check the text, fix any mistakes and press “Make a quiz”')
@@ -242,12 +309,16 @@ $('make').onclick = () => busy(async () => {
   if (notes.length < MIN) throw new Say(`Your notes need at least ${MIN} characters.`)
   if (notes.length > MAX) throw new Say(`Your notes are too long. Delete ${plural(notes.length - MAX, 'character')} you do not need.`)
   say('Making your quiz, this can take up to a minute…')
-  const { terms, questions } = await api('quiz', JSON.stringify({ notes }))
+  const count = chosen('count')
+  const { terms, questions } = await api('quiz', JSON.stringify({ notes, count }))
   if (!questions.length) throw new Say('AI could not write reliable questions. Try again.')
-  const line = notes.split('\n')[0]
-  const title = line.length > 80 ? line.slice(0, 79).replace(/\s+\S*$/, '') + '…' : line
-  show(title, terms, questions)
-  must(await db.from('sets').insert({ title, notes, terms, questions }))
+  const first = notes.split('\n')[0]
+  const title = first.length > 80 ? first.slice(0, 79).replace(/\s+\S*$/, '') + '…' : first
+  const set = { title, notes, terms, questions }
+  show(title, terms, questions, {}, set)
+  if (questions.length < count) say(`AI made ${questions.length} of ${count} questions: the rest did not match your notes`)
+  set.id = must(await db.from('sets').insert(set).select('id').single()).id
+  if (openSet === set) showMore()
   setNotes('')
   await refresh()
 })

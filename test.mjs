@@ -24,6 +24,7 @@ test('пустые и повторяющиеся ответы не проход�
 test('ответ ИИ: повторы и мусор убираются', () => {
   assert.equal(cleanReply({ questions: [q, { ...q, answer: 'В листьях' }, null, {}], terms: [null, {}] }, notes).questions.length, 1)
   assert.deepEqual(cleanReply(undefined, notes), { terms: [], questions: [] })
+  assert.equal(cleanReply({ questions: [q] }, notes, ['ГДЕ идет  фотосинтез?']).questions.length, 0)
 })
 
 test('повторение через 1, 3 и 7 дней', () => {
@@ -62,6 +63,8 @@ test('сервер', async t => {
   assert.equal(await status('constructor', '{}'), 404)
   for (const bad of ['{', 'null', JSON.stringify({ notes: 'а'.repeat(199) }), JSON.stringify({ notes: 'а'.repeat(4001) })])
     assert.equal(await status('quiz', bad), 400)
+  for (const bad of [{ count: 0 }, { count: 21 }, { count: 1.5 }, { count: '5' }, { asked: 'x' }, { asked: [1] }, { asked: Array(100).fill('x') }])
+    assert.equal(await status('quiz', JSON.stringify({ notes: long, ...bad })), 400)
   assert.equal(await status('file', 'x', { type: 'text/html' }), 415)
   assert.equal(await status('file', new Uint8Array(10_000_001), { type: 'image/jpeg' }), 413)
   for (full of ['u1', 'ai']) assert.equal(await status('quiz', quiz), 429)
@@ -70,6 +73,12 @@ test('сервер', async t => {
   firecrawl = () => Response.json({ data: { json: { terms: [], questions: [q] } } })
   assert.deepEqual((await (await call('quiz', quiz)).json()).questions, [q])
   assert.match(await sent.get('file').text(), /&lt;нужны>/)
+  const many = Array.from({ length: 20 }, (_, i) => ({ ...q, question: `Вопрос ${i}` }))
+  firecrawl = () => Response.json({ data: { json: { questions: many } } })
+  const more = async (count, asked) => (await (await call('quiz', JSON.stringify({ notes: long, count, asked }))).json()).questions.map(x => x.question)
+  assert.deepEqual(await more(2, ['Вопрос 0']), ['Вопрос 1', 'Вопрос 2'])
+  assert.equal((await more(20, Array.from({ length: 97 }, (_, i) => `Старый ${i}`))).length, 3) // до 100 и не больше
+  assert.match(await sent.get('file').text(), /Старый 96/)
   assert.equal(typeof sent.get('options'), 'string') // файл в этом поле Firecrawl отклоняет
   firecrawl = () => Response.json({ data: { markdown: '# Тема\n**Клетка** живая' } })
   assert.deepEqual(await (await call('file', 'pdf', { type: 'application/pdf' })).json(), { text: 'Тема\nКлетка живая' })

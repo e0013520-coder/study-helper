@@ -2,20 +2,18 @@ import { cleanReply } from './quiz.mjs'
 
 const USER_LIMIT = 20 // AI requests per student per day
 const TOTAL_LIMIT = 150 // for the whole site, so nobody can use up all credits
+const MAX_BATCH = 20 // questions per request: more does not fit in the time limit
+const MAX_QUESTIONS = 100 // per quiz
 const SIGNUP_LIMIT = 200 // new accounts per day
 
 const str = { type: 'string' }
 const list = props => ({ type: 'array', items: { type: 'object', properties: props, required: Object.keys(props) } })
-const schema = {
-  type: 'object', required: ['terms', 'questions'],
-  properties: {
-    terms: list({ term: str, meaning: str, quote: str }),
-    questions: list({ question: str, quote: str, answer: str, wrong: { type: 'array', items: str } }),
-  },
-}
-const prompt = `You are a teacher. From the student's notes, write 5 terms with simple explanations and 6 different quiz questions.
+const terms = list({ term: str, meaning: str, quote: str })
+const questions = list({ question: str, quote: str, answer: str, wrong: { type: 'array', items: str } })
+const object = properties => ({ type: 'object', required: Object.keys(properties), properties })
+const prompt = (count, more) => `You are a teacher. From the student's notes, write ${more ? '' : '5 terms with simple explanations and '}${count} different quiz questions.
 Write everything in the same language as the notes. Use only facts from the notes. quote: an exact copy of the sentence from the notes that contains the answer.
-answer: a short correct answer. wrong: exactly three believable but clearly incorrect answers.`
+answer: a short correct answer. The question must not give the answer away. wrong: exactly three believable but clearly incorrect answers.${more ? '\nThe page ends with a list of questions the student already has. Do not repeat or rephrase them: ask about other facts and details.' : ''}`
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -61,7 +59,7 @@ async function readBody(req, limit) {
 }
 
 async function readJson(req) {
-  try { return JSON.parse(await (await readBody(req, 50_000)).text()) ?? {} } catch (err) { throw err.status ? err : fail(400, 'Bad request.') }
+  try { return JSON.parse(await (await readBody(req, 150_000)).text()) ?? {} } catch (err) { throw err.status ? err : fail(400, 'Bad request.') }
 }
 
 async function parse(env, file, name, formats) {
@@ -94,12 +92,18 @@ async function signup(req, env) {
 
 async function makeQuiz(req, env) {
   const userId = await getUserId(req, env)
-  const { notes } = await readJson(req)
+  const { notes, count = 10, asked = [] } = await readJson(req)
   if (typeof notes !== 'string' || notes.trim().length < 200 || notes.length > 4000) throw fail(400, 'Your notes must be 200 to 4000 characters long.')
+  if (!Number.isInteger(count) || count < 1 || count > MAX_BATCH) throw fail(400, `Choose from 1 to ${MAX_BATCH} questions.`)
+  if (!Array.isArray(asked) || !asked.every(q => typeof q === 'string' && q.length <= 500)) throw fail(400, 'Bad request.')
+  if (asked.length >= MAX_QUESTIONS) throw fail(400, `A quiz can have up to ${MAX_QUESTIONS} questions.`)
   await spendAI(env, userId)
-  const html = `<!DOCTYPE html><meta charset="utf-8"><pre>${notes.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre>`
-  const data = await parse(env, new Blob([html], { type: 'text/html' }), 'notes.html', [{ type: 'json', schema, prompt }])
-  return cleanReply(data?.json, notes)
+  const more = asked.length > 0, wanted = Math.min(count, MAX_QUESTIONS - asked.length)
+  const pre = text => `<pre>${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</pre>`
+  const html = `<!DOCTYPE html><meta charset="utf-8">${pre(notes)}${more ? `<h2>Questions the student already has</h2>${pre(asked.join('\n'))}` : ''}`
+  const data = await parse(env, new Blob([html], { type: 'text/html' }), 'notes.html', [{ type: 'json', schema: object(more ? { questions } : { terms, questions }), prompt: prompt(wanted, more) }])
+  const reply = cleanReply(data?.json, notes, asked)
+  return { ...reply, questions: reply.questions.slice(0, wanted) }
 }
 
 async function readFile(req, env) {

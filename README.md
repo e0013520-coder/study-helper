@@ -3,6 +3,7 @@
 A site that turns a student's own notes into a quiz. Take a photo of the page, upload a PDF or paste text.
 
 - AI writes the terms and questions. A question is shown only if its quote appears word for word in the notes.
+- Choose 5 to 20 questions, then add more to the same quiz, up to 100.
 - After you answer, you see the line in your notes that the answer comes from.
 - Mistakes come back after 1, 3 and 7 days.
 - The quiz is in the same language as the notes.

@@ -10,8 +10,8 @@ export const goodQuestion = (q, notes) =>
   [q.question, q.answer, ...q.wrong].every(isText) && new Set([q.answer, ...q.wrong].map(norm)).size === 4
 
 // Do not trust the AI reply: drop bad and repeated questions and any extra fields.
-export const cleanReply = (reply, notes) => {
-  const seen = new Set()
+export const cleanReply = (reply, notes, asked = []) => {
+  const seen = new Set(asked.map(norm))
   const isNew = q => !seen.has(norm(q.question)) && seen.add(norm(q.question))
   const array = x => Array.isArray(x) ? x : []
   return {

@@ -58,15 +58,26 @@
 
   <section id="maker">
     <h1>New quiz</h1>
-    <div class="drop">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 12 16z"/></svg>
-      <label for="file">Choose photos or PDF</label>
-      <p class="muted small">Up to 5 pages per PDF</p>
-      <input id="file" type="file" accept="image/*,application/pdf" multiple>
+    <div class="composer">
+      <div class="drop">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 16a3.25 3.25 0 1 0 0-6.5A3.25 3.25 0 0 0 12 16z"/></svg>
+        <div><label for="file">Choose photos or PDF</label><p class="muted small">Up to 5 pages per PDF</p></div>
+        <input id="file" type="file" accept="image/*,application/pdf" multiple>
+      </div>
+      <ul id="pages" aria-label="Added files"></ul>
+      <div class="row"><label for="notes">Your notes</label><span id="count" class="muted small"></span></div>
+      <textarea id="notes" rows="10" maxlength="4000" aria-describedby="count" placeholder="Or paste text here, 200 to 4000 characters"></textarea>
     </div>
-    <div class="row"><label for="notes">Your notes</label><span id="count" class="muted small"></span></div>
-    <textarea id="notes" rows="9" maxlength="4000" aria-describedby="count" placeholder="Or paste text here, 200 to 4000 characters"></textarea>
-    <button id="make" class="primary">Make a quiz</button>
+    <div class="make">
+      <fieldset class="pick">
+        <legend>Number of questions</legend>
+        <label><input type="radio" name="count" value="5"><span>5</span></label>
+        <label><input type="radio" name="count" value="10" checked><span>10</span></label>
+        <label><input type="radio" name="count" value="15"><span>15</span></label>
+        <label><input type="radio" name="count" value="20"><span>20</span></label>
+      </fieldset>
+      <button id="make" class="primary">Make a quiz</button>
+    </div>
     <p class="muted small">Photos and text are sent to Firecrawl, an AI service. Leave out names, faces and other personal data. AI can be wrong, so check against your notes.</p>
   </section>
   <p id="status" role="status"></p>
@@ -76,6 +87,20 @@
     <h2 id="result-title" tabindex="-1"></h2>
     <dl id="terms"></dl>
     <form id="quiz"></form>
+    <section id="more" hidden>
+      <h2>More questions</h2>
+      <p id="more-count" class="muted"></p>
+      <div id="more-form" class="make">
+      <fieldset class="pick">
+        <legend>Add to this quiz</legend>
+        <label><input type="radio" name="extra" value="5"><span>5</span></label>
+        <label><input type="radio" name="extra" value="10" checked><span>10</span></label>
+        <label><input type="radio" name="extra" value="20"><span>20</span></label>
+      </fieldset>
+        <button id="add">Add questions</button>
+      </div>
+      <p id="more-status" role="status"></p>
+    </section>
   </section>
 
   <section id="saved" hidden><h2>My quizzes</h2><ul id="sets"></ul></section>

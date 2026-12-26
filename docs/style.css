@@ -32,7 +32,7 @@ button:disabled { background: var(--off); border-color: var(--off); color: var(-
 .quiet { background: none; border-color: transparent; color: var(--pen); padding-inline: 12px }
 .danger { color: var(--bad); margin-left: -12px }
 @media (hover: hover) and (pointer: fine) {
-  .option:hover { background: var(--pen-soft) }
+  .pick label:hover :not(:checked) + span, .option:hover { background: var(--pen-soft) }
   .drop:hover { border-color: var(--pen) }
   .brand:hover { color: var(--pen) }
   button:hover:enabled { background: var(--pen-soft) }
@@ -76,28 +76,51 @@ button:disabled { background: var(--off); border-color: var(--off); color: var(-
 
 .due { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--marker); border-radius: var(--r); padding: 16px 20px; margin-bottom: 40px; font-weight: 500 }
 dialog label { display: block; font-weight: 500; margin: 20px 0 8px }
-.drop { position: relative; display: grid; justify-items: center; gap: 4px; margin-top: 20px; padding: 28px 20px; text-align: center; background: var(--sheet); border: 1.5px dashed var(--field); border-radius: var(--r-lg); transition: border-color .15s var(--ease), background-color .15s var(--ease) }
-.drop svg { width: 32px; height: 32px; fill: none; stroke: var(--pen); stroke-width: 1.5; stroke-linejoin: round }
+/* One sheet of squared paper: photos go in at the top, their text lands on the page below */
+.composer { margin-top: 20px; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r-lg); overflow: clip }
+.composer:has(textarea:focus-visible) { outline: 3px solid var(--pen); outline-offset: 2px }
+.drop { position: relative; display: flex; align-items: center; justify-content: center; gap: 16px; margin: 12px; padding: 20px; background: var(--paper); border: 1.5px dashed var(--field); border-radius: var(--r); transition: border-color .15s var(--ease), background-color .15s var(--ease) }
+.drop svg { flex: none; width: 36px; height: 36px; fill: none; stroke: var(--pen); stroke-width: 1.5; stroke-linejoin: round }
 .drop label { font-weight: 600; color: var(--pen) }
 .drop.over { border-color: var(--pen); background: var(--pen-soft) }
 .drop:has(:disabled) { background: var(--off); border-color: var(--line) }
 .drop:has(:disabled) label { color: var(--ink-2) }
 #file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px }
 #file:disabled { cursor: default }
-.row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin: 24px 0 8px }
+.row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding: 8px 20px }
 .row label { font-weight: 500 }
 #count, .bar { font-variant-numeric: tabular-nums }
 #count.bad { font-weight: 500 }
-textarea, dialog input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r); padding: 12px }
-textarea { display: block; resize: vertical; margin-bottom: 16px }
+#notes, dialog input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--sheet); border: 1px solid var(--field); border-radius: var(--r); padding: 12px }
+#notes { display: block; resize: vertical; min-height: 168px; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 24px 20px 24px 64px; line-height: 24px; outline: none; background: linear-gradient(90deg, transparent 47px, var(--margin) 47px 48px, transparent 48px), linear-gradient(var(--cell) 1px, transparent 1px) 0 0 / 24px 24px local, linear-gradient(90deg, var(--cell) 1px, transparent 1px) 0 0 / 24px 24px local, var(--sheet) }
+#pages { display: flex; flex-wrap: wrap; gap: 8px; padding-inline: 12px }
+#pages:empty { display: none }
+#pages li { display: grid; place-items: center; width: 56px; height: 72px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; font-size: 15px; font-weight: 500; color: var(--ink-2); transition: opacity .25s var(--ease), transform .25s var(--ease) }
+@starting-style { #pages li { opacity: 0; transform: translateY(-8px) } }
+#pages img { width: 100%; height: 100%; object-fit: cover }
+.make { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 20px }
+/* Radio buttons drawn as one row of numbers */
+.pick { display: flow-root; border: 0; padding: 0; margin: 0; background: none }
+.pick legend { font-size: inherit; font-weight: 500 }
+.pick label { float: left; position: relative; cursor: pointer; touch-action: manipulation }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.pick span { display: grid; place-items: center; min-width: 56px; min-height: 44px; background: var(--sheet); border: 1px solid var(--field); margin-left: -1px; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; transition: background-color .15s var(--ease) }
+.pick label:first-of-type span { margin-left: 0; border-radius: var(--r) 0 0 var(--r) }
+.pick label:last-of-type span { border-radius: 0 var(--r) var(--r) 0 }
+.pick :checked + span { background: var(--pen); border-color: var(--pen); color: var(--sheet); font-weight: 600 }
+.pick :focus-visible { outline: none }
+.pick :focus-visible + span { outline: 3px solid var(--pen); outline-offset: 2px; z-index: 1 }
 ::placeholder { color: var(--ink-3); opacity: 1 }
-#make ~ .small { margin-top: 16px }
+.make + .small { margin-top: 20px }
 #status { min-height: 28px; margin-block: 16px; font-weight: 500 }
 /* The marker runs along a line while the AI works; short waits do not show it */
 .working:not(:empty)::after { content: ''; display: block; height: 8px; margin-top: 12px; border-radius: 4px; background: linear-gradient(var(--marker), var(--marker)) no-repeat var(--cell); background-size: 35% 100%; animation: run 1.6s var(--ease-move) infinite alternate }
 @keyframes run { from { background-position: 0 0 } to { background-position: 100% 0 } }
 .quizzing #status:empty { display: none }
 #back { margin: 0 0 16px -12px }
+#more { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line) }
+#more-count { margin-top: 8px }
+#more-status { min-height: 28px; margin-top: 16px; font-weight: 500 }
 
 #result h2:focus { outline: none }
 #terms { margin-block: 16px 32px }
@@ -135,6 +158,8 @@ dialog .check { display: flex; gap: 12px; align-items: flex-start; font-weight: 
   .hero { grid-template-columns: 1fr; gap: 40px; min-height: 0; padding-block: 24px 48px }
   .sheet { padding: 24px 16px 24px 48px; font-size: 17px }
   .sheet::before { left: 32px }
+  .make .primary, .make > button { flex: 1 1 160px }
+  #notes { padding-inline: 48px 12px; background-position: -16px 0, 0 0, 0 0 }
   .days { grid-template-columns: 1fr; gap: 24px; padding-block: 32px 48px }
 }
 @media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; animation: none !important } }
