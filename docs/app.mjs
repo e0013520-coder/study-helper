@@ -30,13 +30,19 @@ async function api(path, body, type = 'application/json', method = 'POST') {
   return data
 }
 
+let working = 0 // answers can be saved while AI still writes, so unlock only after the last job
+function lock(on) {
+  for (const id of ['file', 'spot', 'make', 'review', 'add', 'spot-again', 'trick', 'trick-again']) $(id).disabled = on
+  // The AI result opens by itself, so it must not replace a quiz or a lesson opened meanwhile
+  for (const id of ['saved', 'tricks', 'practice']) $(id).inert = on
+}
 async function busy(work, target = $('status')) {
-  const controls = [$('file'), $('spot'), $('make'), $('review'), $('add'), $('spot-again'), $('trick'), $('trick-again')]
   line = target
-  controls.forEach(c => { c.disabled = true })
+  working++
+  lock(true)
   target.classList.add('working')
   try { await work() } catch (err) { say(explain(err)) } finally {
-    controls.forEach(c => { c.disabled = false })
+    if (!--working) lock(false)
     target.classList.remove('working')
   }
 }
@@ -188,12 +194,13 @@ function openResult(title) {
   showMore()
   $('app').classList.add('quizzing')
   $('result').hidden = false
+  line = $('status') // an old message must not stay above the new title
   say('')
   toTitle()
 }
 function toTitle() {
   $('result-title').focus({ preventScroll: true })
-  $('status').scrollIntoView()
+  $('app').scrollIntoView() // not #status: it is not displayed while empty
 }
 
 function show(title, terms, questions, steps = {}, set = null) {
@@ -384,6 +391,7 @@ function showLink(id) {
   const copy = copyButton(id)
   copy.className = 'primary'
   box.append(field, copy)
+  $('quiz').onsubmit = e => e.preventDefault() // Enter in the link field must not make a second link
   $('quiz').replaceChildren(el('p', 'Send it to a friend or to your class chat. They can play without an account, and their score appears under My tricks.', 'lead'), box)
   $('result-title').textContent = 'Your link is ready'
   toTitle()
@@ -549,6 +557,7 @@ $('file').onchange = () => busy(async () => {
     const pdf = file.type === 'application/pdf'
     let body = file
     if (!pdf) try { body = await toJpeg(file) } catch { throw new Say(`Could not open “${file.name}”. Use a JPG or PNG photo, or a PDF.`) }
+    if (body.size > 10_000_000) throw new Say(`“${file.name}” is larger than 10 MB. Use a smaller file or take photos of the pages.`)
     const { text } = await api('file', body, pdf ? 'application/pdf' : 'image/jpeg')
     setNotes([$('notes').value.trim(), text].filter(Boolean).join('\n\n'))
     addPage(file, pdf ? null : body)
@@ -567,7 +576,7 @@ function readNotes() {
 async function save(set) {
   set.id = must(await db.from('sets').insert(set).select('id').single()).id
   if (openSet === set) showMore()
-  setNotes('')
+  if ($('notes').value.trim() === set.notes) setNotes('') // keep what the student typed while waiting
   await refresh()
 }
 
